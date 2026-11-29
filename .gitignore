@@ -9,3 +9,5 @@ jsconfig.json
 *.bak
 skills/.trash/
 herdr-app/data/tasks/tasks.json
+skills/.usage.json
+skills/.usage.lock
