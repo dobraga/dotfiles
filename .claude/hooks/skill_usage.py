@@ -2,7 +2,8 @@
 """Skill usage tracking and lifecycle (stdlib only).
 
 Subcommands:
-  record                      read hook JSON on stdin, count a skill use (fail-open)
+  record [--agy]              read hook JSON on stdin, count a skill use (fail-open);
+                              AGY payloads are auto-detected and always print {}
   report                      table of skills: uses, last use, age, state
   prune [--apply [names...]]  list archive candidates; --apply moves them to
                               skills/.trash/<UTC-ts>/<name>/ (dry-run by default)
@@ -108,26 +109,116 @@ def extract_name(payload: dict) -> str | None:
     return None
 
 
-def cmd_record(_args) -> int:
+AGY_KEYS = ("conversationId", "hookEventName", "toolCall")
+AGY_READ_TOOLS = ("read_file", "view_file")
+AGY_PATH_KEYS = ("AbsolutePath", "Path")
+HC_WRAP_RE = re.compile(r"^\s*<hc\b[^>]*>(.*?)(?:</hc>\s*)?$", re.DOTALL)
+AGY_CONV_CAP = 20
+
+
+def is_agy(payload: dict) -> bool:
+    return any(k in payload for k in AGY_KEYS)
+
+
+def unquote(value):
+    """AGY transcripts JSON-quote arg values; hook payloads should not."""
+    if isinstance(value, str) and len(value) >= 2 and value[0] == value[-1] == '"':
+        try:
+            value = json.loads(value)
+        except ValueError:
+            pass
+    return value
+
+
+def agy_read_name(payload: dict, sdir: Path) -> str | None:
+    """Skill name when a read_file/view_file hook call targets skills_dir()/<name>/SKILL.md."""
+    if payload.get("hookEventName") != "PostToolUse" or payload.get("error"):
+        return None
+    call = payload.get("toolCall")
+    if not isinstance(call, dict) or call.get("name") not in AGY_READ_TOOLS:
+        return None
+    args = call.get("args")
+    if not isinstance(args, dict):
+        return None
+    raw = next((unquote(args[k]) for k in AGY_PATH_KEYS if k in args), None)
+    if not isinstance(raw, str) or not raw:
+        return None
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        cwd = payload.get("cwd")
+        if not isinstance(cwd, str) or not cwd:
+            return None
+        path = Path(cwd) / path
+    real = Path(os.path.realpath(path))
+    if real.name != "SKILL.md" or real.parent.parent != Path(os.path.realpath(sdir)):
+        return None
+    return real.parent.name if real.is_file() else None
+
+
+def agy_typed_name(payload: dict) -> str | None:
+    """Skill name from a typed /name on the first invocation of a user turn."""
+    if payload.get("hookEventName") != "PreInvocation":
+        return None
+    if payload.get("invocationNum") != 0:
+        return None
+    text = payload.get("lastUserInput")
+    if not isinstance(text, str):
+        return None
+    m = HC_WRAP_RE.match(text)
+    text = (m.group(1) if m else text).lstrip()
+    if not text.startswith("/"):
+        return None
+    tokens = text[1:].split(None, 1)
+    return tokens[0] if tokens else None
+
+
+def bump_usage(sdir: Path, name: str, conv: str | None = None) -> None:
+    """Count a use; with conv, count at most once per (conversation, name)."""
+    ts = iso(now())
+
+    def bump(data):
+        e = data.setdefault(name, {})
+        if conv is not None:
+            seen = e.get("agy_convs")
+            seen = seen if isinstance(seen, list) else []
+            if conv in seen:
+                return
+            e["agy_convs"] = (seen + [conv])[-AGY_CONV_CAP:]
+        e["uses"] = int(e.get("uses", 0)) + 1
+        e["last_used"] = ts
+        e.setdefault("first_seen", ts)
+
+    update(sdir, bump)
+
+
+def cmd_record(args) -> int:
+    agy = bool(getattr(args, "agy", False))
     try:
         payload = json.loads(sys.stdin.read())
-        name = extract_name(payload)
+        if not isinstance(payload, dict):
+            return 0
+        agy = agy or is_agy(payload)
         sdir = skills_dir()
+        conv = None
+        if agy:
+            name = agy_read_name(payload, sdir)
+            if name:
+                cid = payload.get("conversationId")
+                conv = cid if isinstance(cid, str) and cid else None
+            else:
+                name = agy_typed_name(payload)
+        else:
+            name = extract_name(payload)
         if not name or not NAME_RE.match(name):
             return 0
         if not (sdir / name / "SKILL.md").is_file():
             return 0
-        ts = iso(now())
-
-        def bump(data):
-            e = data.setdefault(name, {})
-            e["uses"] = int(e.get("uses", 0)) + 1
-            e["last_used"] = ts
-            e.setdefault("first_seen", ts)
-
-        update(sdir, bump)
+        bump_usage(sdir, name, conv)
     except Exception:  # noqa: BLE001, S110 - hooks must fail open
         pass
+    finally:
+        if agy:
+            print("{}")  # AGY voids replies with unknown fields: only {} is safe
     return 0
 
 
@@ -218,7 +309,9 @@ def cmd_prune(args) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("record").set_defaults(fn=cmd_record)
+    r = sub.add_parser("record")
+    r.add_argument("--agy", action="store_true")
+    r.set_defaults(fn=cmd_record)
     sub.add_parser("report").set_defaults(fn=cmd_report)
     p = sub.add_parser("prune")
     p.add_argument("--apply", nargs="*", default=None, metavar="name")

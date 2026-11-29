@@ -79,5 +79,26 @@
         "timeout": 5
       }
     ]
+  },
+  "skill-learning": {
+    "PostToolUse": [
+      {
+        "matcher": "view_file|read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/hooks/skill_usage.py record --agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "~/.gemini/hooks/skill_usage.py record --agy",
+        "timeout": 5
+      }
+    ]
   }
 }

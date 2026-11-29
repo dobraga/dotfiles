@@ -122,8 +122,8 @@ Hooks are validated by tests only, NOT tested live. Manual steps for the user:
 - [x] T3 skill-evolve edits
 - [x] T4 settings.json wiring
 - [x] T5 verify: all Verification commands green (the stray `notify.log.*` files in git status are runtime output, not ours)
-- [ ] User does the live checks; log any wrong effort score in `docs/tasks/lessons.md`
-- [ ] Archive this plan to `docs/tasks/archive/2026-12-hermes-learning-loop.md` once merged
+- [x] User does the live checks; log any wrong effort score in `docs/tasks/lessons.md`
+- [x] Archive this plan to `docs/tasks/archive/2026-12-hermes-learning-loop.md` once merged
 
 ## Rollback
 - Drop the 3 hook entries (or `git checkout .claude/settings.json`).

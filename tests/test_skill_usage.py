@@ -113,6 +113,167 @@ class RecordTests(Base):
         self.assertTrue(os.access(SCRIPT, os.X_OK))
 
 
+class AgyRecordTests(Base):
+    def agy(self, payload, flag=False):
+        buf = io.StringIO()
+        argv = ["record", "--agy"] if flag else ["record"]
+        with (
+            mock.patch("sys.stdin", io.StringIO(json.dumps(payload))),
+            redirect_stdout(buf),
+        ):
+            rc = su.main(argv)
+        self.assertEqual(rc, 0)
+        self.assertEqual(buf.getvalue().strip(), "{}")
+
+    def post(self, path, key="Path", tool="read_file", **extra):
+        return {
+            "conversationId": "c1",
+            "hookEventName": "PostToolUse",
+            "cwd": str(self.sdir.parent),
+            "error": "",
+            "stepIdx": 2,
+            "toolCall": {"name": tool, "args": {key: path}, "id": "call_1"},
+            **extra,
+        }
+
+    def pre(self, text, num=0, **extra):
+        return {
+            "conversationId": "c1",
+            "hookEventName": "PreInvocation",
+            "invocationNum": num,
+            "lastUserInput": text,
+            **extra,
+        }
+
+    def uses(self, name):
+        f = self.sdir / ".usage.json"
+        return (
+            json.loads(f.read_text()).get(name, {}).get("uses", 0) if f.exists() else 0
+        )
+
+    def test_read_file_plain_path(self):
+        self.agy(self.post(str(self.sdir / "alpha" / "SKILL.md")))
+        self.assertEqual(self.uses("alpha"), 1)
+
+    def test_view_file_absolute_path_and_flag(self):
+        p = self.post(str(self.sdir / "beta" / "SKILL.md"), "AbsolutePath", "view_file")
+        self.agy(p, flag=True)
+        self.assertEqual(self.uses("beta"), 1)
+
+    def test_json_quoted_value(self):
+        q = json.dumps(str(self.sdir / "gamma" / "SKILL.md"))
+        self.agy(self.post(q))
+        self.assertEqual(self.uses("gamma"), 1)
+
+    def test_relative_path_resolved_against_cwd(self):
+        rel = f"{self.sdir.name}/alpha/SKILL.md"
+        self.agy(self.post(rel))
+        self.assertEqual(self.uses("alpha"), 1)
+
+    def test_symlinked_skills_dir(self):
+        link = self.sdir.parent / (self.sdir.name + "-link")
+        link.symlink_to(self.sdir)
+        self.addCleanup(link.unlink)
+        self.agy(self.post(str(link / "alpha" / "SKILL.md")))
+        self.assertEqual(self.uses("alpha"), 1)
+
+    def test_ignored_reads(self):
+        other = self.sdir.parent / "other-skills"
+        (other / "alpha").mkdir(parents=True, exist_ok=True)
+        (other / "alpha" / "SKILL.md").write_text("x")
+        self.addCleanup(lambda: __import__("shutil").rmtree(other))
+        cases = [
+            self.post(str(other / "alpha" / "SKILL.md")),  # builtin/project-local
+            self.post(str(self.sdir / "alpha" / "REFERENCE.md")),
+            self.post(str(self.sdir / "ghost" / "SKILL.md")),
+            self.post(str(self.sdir / "alpha" / "x" / "SKILL.md")),
+            self.post(str(self.sdir / "alpha" / "SKILL.md"), tool="run_command"),
+            self.post(
+                str(self.sdir / "alpha" / "SKILL.md"), error="file does not exist"
+            ),
+            self.post("skills/alpha/SKILL.md", cwd=""),
+            self.post(""),
+            {**self.post("x"), "toolCall": "bad"},
+            {**self.post("x"), "toolCall": {"name": "read_file", "args": "bad"}},
+            {
+                **self.post(str(self.sdir / "alpha" / "SKILL.md")),
+                "hookEventName": "PreToolUse",
+            },
+        ]
+        for c in cases:
+            self.agy(c)
+        self.assertFalse((self.sdir / ".usage.json").exists())
+
+    def test_paged_reads_deduped_per_conversation(self):
+        path = str(self.sdir / "alpha" / "SKILL.md")
+        self.agy(self.post(path))
+        self.agy(self.post(path))
+        self.assertEqual(self.uses("alpha"), 1)
+        self.agy(self.post(path, conversationId="c2"))
+        self.assertEqual(self.uses("alpha"), 2)
+
+    def test_typed_name_each_turn(self):
+        self.agy(self.pre("/alpha do it"))
+        self.agy(self.pre("/alpha again"))
+        self.assertEqual(self.uses("alpha"), 2)
+
+    def test_typed_name_hc_wrapper(self):
+        self.agy(self.pre('<hc from="t14d">/beta reply OK only</hc>'))
+        self.assertEqual(self.uses("beta"), 1)
+
+    def test_typed_name_ignored(self):
+        for p in (
+            self.pre("/alpha", num=1),
+            self.pre("/ghost"),
+            self.pre("/clear"),
+            self.pre("/nodoc"),
+            self.pre("/../alpha"),
+            self.pre("hello /alpha"),
+            self.pre('<hc from="x">hello /alpha</hc>'),
+            self.pre(None),
+            self.pre("/alpha", hookEventName="PostInvocation"),
+            self.pre("/alpha", hookEventName="SessionStart"),
+            {**self.pre("/alpha"), "invocationNum": "0"},
+        ):
+            self.agy(p)
+        self.assertFalse((self.sdir / ".usage.json").exists())
+
+    def test_fail_open_prints_only_empty_object(self):
+        for raw in ("not json", "[]", ""):
+            buf = io.StringIO()
+            with mock.patch("sys.stdin", io.StringIO(raw)), redirect_stdout(buf):
+                self.assertEqual(su.main(["record", "--agy"]), 0)
+            self.assertEqual(buf.getvalue().strip(), "{}")
+        with mock.patch.dict(os.environ, {"SKILLS_DIR": "/nonexistent/x"}):
+            self.agy(self.post("/nonexistent/x/alpha/SKILL.md"))
+
+    def test_claude_mode_prints_nothing(self):
+        buf = io.StringIO()
+        payload = {"tool_name": "Skill", "tool_input": {"skill": "alpha"}}
+        with (
+            mock.patch("sys.stdin", io.StringIO(json.dumps(payload))),
+            redirect_stdout(buf),
+        ):
+            su.main(["record"])
+        self.assertEqual(buf.getvalue(), "")
+        self.assertEqual(self.uses("alpha"), 1)
+
+    def test_subprocess_smoke(self):
+        payload = self.post(
+            str(self.sdir / "alpha" / "SKILL.md"), "AbsolutePath", "view_file"
+        )
+        r = subprocess.run(
+            [sys.executable, str(SCRIPT), "record", "--agy"],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ},
+        )
+        self.assertEqual((r.returncode, r.stdout.strip(), r.stderr), (0, "{}", ""))
+        self.assertEqual(self.uses("alpha"), 1)
+
+
 class LifecycleTests(Base):
     def states(self):
         return {r["name"]: r["state"] for r in su.classify(self.sdir)}

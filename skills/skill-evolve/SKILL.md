@@ -21,7 +21,7 @@ The Stop hook `skill-nudge.py` suggests a run after many tool calls or a correct
 
 ## 1. Collect the candidates
 
-Read the session (the user's messages, corrections, the skills that were loaded, the files that changed) and write a list. List the skills loaded this session (Skill calls, `/name` commands): they are the first place to look. For each candidate, one line: what happened, and the evidence (the user's words, or the repeated step). If the session has none, say so and stop.
+Read the session (the user's messages, corrections, the skills that were loaded, the files that changed) and write a list. List the skills loaded this session (Skill calls, `/name` commands, SKILL.md views): they are the first place to look. For each candidate, one line: what happened, and the evidence (the user's words, or the repeated step). If the session has none, say so and stop.
 
 ## 2. Decide where each one goes
 

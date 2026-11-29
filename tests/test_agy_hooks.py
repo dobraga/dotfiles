@@ -455,6 +455,7 @@ class TestAgyHooks(unittest.TestCase):
                     "graphify-hint",
                     "code-quality",
                     "desktop-notify",
+                    "skill-learning",
                 },
             )
             self.assertEqual(on_disk["orca-status"], orca)
