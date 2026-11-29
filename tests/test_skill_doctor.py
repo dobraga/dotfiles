@@ -143,10 +143,23 @@ class DoctorTest(unittest.TestCase):
         link.symlink_to(other)
         self.assertEqual(self.res()["skills-links"]["status"], "fail")
 
-    def test_data_missing_warns_corrupt_fails(self):
+    def test_data_missing_maintenance_passes(self):
         self.good()
         (self.sdir / ".maintenance.json").unlink()
+        self.assertEqual(self.res()["data"]["status"], "pass")
+
+    def test_data_malformed_maintenance_fails(self):
+        self.good()
+        (self.sdir / ".maintenance.json").write_text("{bad")
+        self.assertEqual(self.res()["data"]["status"], "fail")
+
+    def test_data_missing_usage_warns(self):
+        self.good()
+        (self.sdir / ".usage.json").unlink()
         self.assertEqual(self.res()["data"]["status"], "warn")
+
+    def test_data_corrupt_usage_fails(self):
+        self.good()
         (self.sdir / ".usage.json").write_text("{bad")
         self.assertEqual(self.res()["data"]["status"], "fail")
 

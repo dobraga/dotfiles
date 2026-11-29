@@ -139,14 +139,20 @@ def writable_dir(d: Path) -> bool:
     return os.access(d, os.W_OK)
 
 
-def data(home: Path, sdir: Path) -> dict:
+def json_state(sdir: Path) -> tuple[list, list]:
     warn, fail = [], []
-    for name in (".usage.json", ".maintenance.json"):
+    # .maintenance.json is optional: the engine applies defaults when it is absent.
+    for name, optional in ((".usage.json", False), (".maintenance.json", True)):
         _, err = load_json(sdir / name)
-        if err == "missing":
+        if err == "missing" and not optional:
             warn.append(f"{name} missing")
-        elif err:
+        elif err and err != "missing":
             fail.append(f"{name} {err}")
+    return warn, fail
+
+
+def data(home: Path, sdir: Path) -> dict:
+    warn, fail = json_state(sdir)
     pin = sdir / ".pinned"
     if not pin.exists():
         warn.append(".pinned missing")
@@ -162,7 +168,12 @@ def data(home: Path, sdir: Path) -> dict:
     if fail:
         return check("data", "fail", "; ".join(fail + warn), "repair or delete the broken file (it is recreated on next use) and fix permissions")
     if warn:
-        return check("data", "warn", "; ".join(warn), "created on first record/pin/config; run skill_usage.py report to seed .usage.json")
+        return check(
+            "data",
+            "warn",
+            "; ".join(warn),
+            "created on first record/pin; run skill_usage.py report to seed .usage.json",
+        )
     return check("data", "pass", "state files parse, trash and nudge dirs writable")
 
 
