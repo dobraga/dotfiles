@@ -79,30 +79,9 @@ class TestClaudeNotify(unittest.TestCase):
             with self.subTest(env=env):
                 self.assertFalse(notify_mod.is_running_in_herdr(env))
 
-    def test_should_suppress_short_circuits_outside_herdr(self):
-        with patch.object(notify_mod, "is_herdr_app_running") as mock_running:
-            self.assertFalse(notify_mod.should_suppress_for_herdr({}))
-            mock_running.assert_not_called()
-
-    def test_is_herdr_app_running_returncodes(self):
-        for returncode, expected in ((0, True), (1, False)):
-            with (
-                self.subTest(returncode=returncode),
-                patch.object(
-                    notify_mod.subprocess,
-                    "run",
-                    return_value=SimpleNamespace(returncode=returncode),
-                ) as mock_run,
-            ):
-                self.assertIs(notify_mod.is_herdr_app_running(), expected)
-                mock_run.assert_called_once()
-                self.assertEqual(
-                    mock_run.call_args.args[0], ["pgrep", "-x", "herdr-app"]
-                )
-
-    def test_is_herdr_app_running_missing_pgrep(self):
-        with patch.object(notify_mod.subprocess, "run", side_effect=FileNotFoundError):
-            self.assertFalse(notify_mod.is_herdr_app_running())
+    def test_should_suppress_only_inside_herdr(self):
+        self.assertFalse(notify_mod.should_suppress_for_herdr({}))
+        self.assertTrue(notify_mod.should_suppress_for_herdr({"HC_TERMINAL_ID": "1"}))
 
     def test_handle_event_notification_matrix(self):
         events = [
@@ -115,7 +94,7 @@ class TestClaudeNotify(unittest.TestCase):
         ]
         matrix = [
             ({"HC_TERMINAL_ID": "t2t"}, True, False),
-            ({"HC_TERMINAL_ID": "t2t"}, False, True),
+            ({"HC_TERMINAL_ID": "t2t"}, False, False),
             ({"TERM_PROGRAM": "kitty"}, True, True),
             ({"TERM_PROGRAM": "kitty"}, False, True),
         ]
