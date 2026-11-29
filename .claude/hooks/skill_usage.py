@@ -4,11 +4,22 @@
 Subcommands:
   record [--agy]              read hook JSON on stdin, count a skill use (fail-open);
                               AGY payloads are auto-detected and always print {}
-  report                      table of skills: uses, last use, age, state
+  report [--json]             table of skills: uses, last use, age, state
+                              (active|stale|archive|pinned|scheduled)
   prune [--apply [names...]]  list archive candidates; --apply moves them to
-                              skills/.trash/<UTC-ts>/<name>/ (dry-run by default)
+        [--reason T] [--auto] skills/.trash/<UTC-ts>/<name>/ (dry-run by default).
+        [--json]              Named skills move even when active or stale, but never
+                              pinned or scheduled ones. --auto is the weekly job: it
+                              logs a check and archives due skills if auto_archive is on
+  config auto_archive [on|off]  persist the auto-archive switch (skills/.maintenance.json)
+  restore <id> [--json]       move skills/.trash/<id> (<UTC-ts>/<name>) back
+  pin|unpin <name>            edit skills/.pinned, keeping its comments
+  doctor [--json]             install health check (delegates to skill_doctor.py)
 
-Env: SKILLS_DIR, SKILL_STALE_DAYS (14), SKILL_ARCHIVE_DAYS (30).
+Env: SKILLS_DIR, SKILL_STALE_DAYS (14), SKILL_ARCHIVE_DAYS (30),
+SKILL_PROTECT_FILES (":"-separated task files; default
+~/.config/herdr-app/data/tasks/tasks.json): skills referenced by a task that has a
+schedule are "scheduled" and never archived.
 """
 
 import argparse
@@ -18,7 +29,8 @@ import os
 import re
 import shutil
 import sys
-from datetime import UTC, datetime
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 DEFAULT_PINS = ["skill-evolve", "plan-tasks", "revu", "browser-harness"]
@@ -83,16 +95,31 @@ def load(sdir: Path) -> dict:
         return {}
 
 
-def update(sdir: Path, fn) -> None:
-    """Locked read-modify-write of .usage.json with atomic replace."""
-    path = sdir / ".usage.json"
+@contextmanager
+def locked(sdir: Path):
+    """Exclusive lock shared by .usage.json, .maintenance.log and .pinned writes.
+
+    flock is not reentrant across descriptors: never nest locked() calls.
+    """
     with open(sdir / ".usage.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def update(sdir: Path, fn) -> None:
+    """Locked read-modify-write of .usage.json with atomic replace."""
+    with locked(sdir):
         data = load(sdir)
         fn(data)
-        tmp = path.with_name(f".usage.json.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-        os.replace(tmp, path)
+        write_atomic(
+            sdir / ".usage.json", json.dumps(data, indent=2, sort_keys=True) + "\n"
+        )
 
 
 def extract_name(payload: dict) -> str | None:
@@ -222,6 +249,100 @@ def cmd_record(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- maintenance
+
+TRASH_TS_RE = re.compile(r"^\d{8}T\d{6}Z$")
+TRASH_ID_RE = re.compile(r"^(\d{8}T\d{6}Z)/([A-Za-z0-9][A-Za-z0-9_-]*)$")
+LOG_KEEP = 200
+PIN_HEADER = "# Skills exempt from stale/archive (one name per line)"
+DEFAULT_TASKS_FILE = "~/.config/herdr-app/data/tasks/tasks.json"
+
+
+def emit(obj) -> None:
+    print(json.dumps(obj, ensure_ascii=False))
+
+
+def maint_config(sdir: Path) -> dict:
+    try:
+        data = json.loads((sdir / ".maintenance.json").read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def auto_archive_on(sdir: Path) -> bool:
+    return maint_config(sdir).get("auto_archive") is True
+
+
+def log_event(sdir: Path, event: str, **fields) -> None:
+    """Append one JSONL line to .maintenance.log (last LOG_KEEP lines kept)."""
+    line = json.dumps({"at": iso(now()), "event": event, **fields}, ensure_ascii=False)
+    path = sdir / ".maintenance.log"
+    try:
+        with locked(sdir):
+            try:
+                lines = path.read_text().splitlines()
+            except OSError:
+                lines = []
+            lines = [ln for ln in lines if ln.strip()][-(LOG_KEEP - 1) :]
+            write_atomic(path, "\n".join([*lines, line]) + "\n")
+    except OSError:  # a log failure must not undo the action
+        pass
+
+
+def strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from strings(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from strings(v)
+
+
+def scheduled_tasks_text() -> list[str]:
+    """Text of every task that has a schedule (paused included), per protect file."""
+    raw = os.environ.get("SKILL_PROTECT_FILES", DEFAULT_TASKS_FILE)
+    texts: list[str] = []
+
+    def walk(obj):
+        if isinstance(obj, dict):
+            if obj.get("schedule"):
+                texts.append("\n".join(strings(obj)))
+            else:
+                for v in obj.values():
+                    walk(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                walk(v)
+
+    for f in raw.split(":"):
+        if not f.strip():
+            continue
+        try:
+            walk(json.loads(Path(f.strip()).expanduser().read_text()))
+        except (OSError, ValueError):
+            continue  # missing or broken file: no exemption, never an error
+    return texts
+
+
+def scheduled_set(names: list[str]) -> set[str]:
+    texts = scheduled_tasks_text()
+    if not texts:
+        return set()
+    out = set()
+    for n in names:
+        e = re.escape(n)
+        pat = re.compile(
+            rf"(?<![A-Za-z0-9_./-])/{e}(?![A-Za-z0-9_/-])"
+            rf"|(?<![A-Za-z0-9_-])skills/{e}/"
+        )
+        if any(pat.search(t) for t in texts):
+            out.add(n)
+    return out
+
+
 def classify(sdir: Path) -> list[dict]:
     """Seed first_seen for new skills, then compute state per skill."""
     names = installed(sdir)
@@ -238,13 +359,17 @@ def classify(sdir: Path) -> list[dict]:
     stale_d = env_days("SKILL_STALE_DAYS", 14)
     arch_d = env_days("SKILL_ARCHIVE_DAYS", 30)
     pinned = pins(sdir)
+    sched = scheduled_set(names)
     rows = []
     for n in names:
         e = data.get(n, {})
-        anchor = e.get("last_used") or e.get("first_seen") or ts
+        first = e.get("first_seen") or ts
+        anchor = e.get("last_used") or first
         age = (now() - parse(anchor)).total_seconds() / 86400
         if n in pinned:
             state = "pinned"
+        elif n in sched:
+            state = "scheduled"
         elif age >= arch_d:
             state = "archive"
         elif age >= stale_d:
@@ -256,6 +381,7 @@ def classify(sdir: Path) -> list[dict]:
                 "name": n,
                 "uses": int(e.get("uses", 0)),
                 "last_used": e.get("last_used") or "-",
+                "first_seen": first,
                 "age": age,
                 "state": state,
             }
@@ -263,8 +389,57 @@ def classify(sdir: Path) -> list[dict]:
     return rows
 
 
-def cmd_report(_args) -> int:
-    rows = classify(skills_dir())
+def trash_entries(sdir: Path) -> list[dict]:
+    """Archived skills: .trash/<UTC-ts>/<name>/SKILL.md only; odd entries ignored."""
+    out = []
+    root = sdir / ".trash"
+    if not root.is_dir():
+        return out
+    for tsd in sorted(root.iterdir()):
+        if not TRASH_TS_RE.match(tsd.name) or not tsd.is_dir():
+            continue
+        for sk in sorted(tsd.iterdir()):
+            if NAME_RE.match(sk.name) and sk.is_dir() and (sk / "SKILL.md").is_file():
+                t = tsd.name
+                out.append(
+                    {
+                        "id": f"{t}/{sk.name}",
+                        "name": sk.name,
+                        "archived_at": (
+                            f"{t[:4]}-{t[4:6]}-{t[6:8]}T{t[9:11]}:{t[11:13]}:{t[13:15]}Z"
+                        ),
+                    }
+                )
+    return out
+
+
+def cmd_report(args) -> int:
+    sdir = skills_dir()
+    rows = classify(sdir)
+    if args.json:
+        emit(
+            {
+                "v": 1,
+                "skills_dir": str(sdir),
+                "generated_at": iso(now()),
+                "stale_days": env_days("SKILL_STALE_DAYS", 14),
+                "archive_days": env_days("SKILL_ARCHIVE_DAYS", 30),
+                "auto_archive": auto_archive_on(sdir),
+                "skills": [
+                    {
+                        "name": r["name"],
+                        "uses": r["uses"],
+                        "last_used": None if r["last_used"] == "-" else r["last_used"],
+                        "first_seen": r["first_seen"],
+                        "age_days": round(r["age"], 2),
+                        "state": r["state"],
+                    }
+                    for r in rows
+                ],
+                "trash": trash_entries(sdir),
+            }
+        )
+        return 0
     print(f"{'skill':<24} {'uses':>5}  {'last_used':<21} {'age_d':>6}  state")
     for r in rows:
         print(
@@ -278,11 +453,76 @@ def cmd_report(_args) -> int:
     return 0
 
 
+def archive_skills(sdir: Path, names: list[str], rows: list[dict]):
+    """Move named skills to .trash; returns (moved, skipped, trash_dir)."""
+    by_name = {r["name"]: r for r in rows}
+    ts = now()
+    while any(
+        (sdir / ".trash" / ts.strftime("%Y%m%dT%H%M%SZ") / n).exists() for n in names
+    ):
+        ts += timedelta(seconds=1)  # same-second re-archive of a restored skill
+    tid = ts.strftime("%Y%m%dT%H%M%SZ")
+    trash = sdir / ".trash" / tid
+    moved, skipped = [], []
+    for n in dict.fromkeys(names):
+        r = by_name.get(n)
+        if r is None:
+            skipped.append({"name": n, "why": "not installed"})
+        elif r["state"] == "pinned":
+            skipped.append({"name": n, "why": "pinned (unpin first)"})
+        elif r["state"] == "scheduled":
+            skipped.append({"name": n, "why": "referenced by a scheduled task"})
+        else:
+            trash.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(sdir / n), str(trash / n))
+            moved.append({"name": n, "id": f"{tid}/{n}"})
+    if moved:
+        update(sdir, lambda d: [d.pop(m["name"], None) for m in moved])
+    return moved, skipped, trash
+
+
+def doctor_fail_count() -> int:
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import skill_doctor
+
+        checks = skill_doctor.run(Path.home())
+        return sum(1 for c in checks if c.get("status") == "fail")
+    except Exception:  # noqa: BLE001 - a missing or broken doctor is not a failure here
+        return 0
+
+
 def cmd_prune(args) -> int:
     sdir = skills_dir()
     rows = classify(sdir)
     cands = [r["name"] for r in rows if r["state"] == "archive"]
+    result = {"candidates": cands, "moved": [], "skipped": []}
+    reason = args.reason
+    if args.auto:
+        stale = [r["name"] for r in rows if r["state"] == "stale"]
+        log_event(
+            sdir,
+            "check",
+            stale=stale,
+            archive_due=cands,
+            doctor_fail=doctor_fail_count(),
+        )
+        if auto_archive_on(sdir) and cands:
+            moved, skipped, _ = archive_skills(sdir, cands, rows)
+            result["moved"], result["skipped"] = moved, skipped
+            extra = {"reason": reason} if reason else {}
+            log_event(sdir, "archive", auto=True, moved=moved, **extra)
+        if args.json:
+            emit(result)
+            return 0
+        print(f"check: stale {len(stale)}, archive-due {len(cands)}")
+        for m in result["moved"]:
+            print(f"auto-archived {m['name']} -> .trash/{m['id']}")
+        return 0
     if args.apply is None:
+        if args.json:
+            emit(result)
+            return 0
         print("dry-run: archive candidates (nothing moved)")
         for n in cands:
             print(f"  {n}")
@@ -290,32 +530,150 @@ def cmd_prune(args) -> int:
             print("  none")
         return 0
     targets = args.apply or cands
-    trash = sdir / ".trash" / now().strftime("%Y%m%dT%H%M%SZ")
-    moved = []
-    for n in targets:
-        if n not in cands:
-            print(f"skip {n}: not an archive candidate (pinned, active or unknown)")
-            continue
-        trash.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(sdir / n), str(trash / n))
-        moved.append(n)
+    moved, skipped, trash = archive_skills(sdir, targets, rows)
+    result["moved"], result["skipped"] = moved, skipped
+    if moved:
+        extra = {"reason": reason} if reason else {}
+        log_event(sdir, "archive", auto=False, moved=moved, **extra)
+    if args.json:
+        emit(result)
+        return 0
+    for s in skipped:
+        print(f"skip {s['name']}: {s['why']}")
+    for m in moved:
+        n = m["name"]
         print(f"moved {n} -> {trash / n}")
         print(f"  restore: mv {trash / n} {sdir / n}")
-    if moved:
-        update(sdir, lambda d: [d.pop(n, None) for n in moved])
     return 0
+
+
+def fail(args, msg: str) -> int:
+    if args.json:
+        emit({"error": msg})
+    else:
+        print(msg, file=sys.stderr)
+    return 1
+
+
+def cmd_config(args) -> int:
+    sdir = skills_dir()
+    if args.value is not None:
+        on = args.value == "on"
+        with locked(sdir):
+            cfg = maint_config(sdir)
+            cfg[args.key] = on
+            write_atomic(
+                sdir / ".maintenance.json",
+                json.dumps(cfg, indent=2, sort_keys=True) + "\n",
+            )
+        log_event(sdir, "config", key=args.key, value=on)
+    val = auto_archive_on(sdir)
+    if args.json:
+        emit({args.key: val})
+    else:
+        print(f"{args.key} {'on' if val else 'off'}")
+    return 0
+
+
+def cmd_restore(args) -> int:
+    sdir = skills_dir()
+    m = TRASH_ID_RE.fullmatch(args.id)
+    if not m:
+        return fail(args, f"bad id {args.id!r}: expected <UTC-ts>/<name>")
+    ts, name = m.groups()
+    src = sdir / ".trash" / ts / name
+    dst = sdir / name
+    if not (src.is_dir() and (src / "SKILL.md").is_file()):
+        return fail(args, f"not in trash: {args.id}")
+    if os.path.lexists(dst):
+        return fail(args, f"refusing to overwrite existing skill: {name}")
+    shutil.move(str(src), str(dst))
+    try:
+        (sdir / ".trash" / ts).rmdir()  # only when empty
+    except OSError:
+        pass
+    seeded = iso(now())
+    update(sdir, lambda d: d.__setitem__(name, {"uses": 0, "first_seen": seeded}))
+    log_event(sdir, "restore", id=args.id, name=name)
+    if args.json:
+        emit({"restored": name, "id": args.id})
+    else:
+        print(f"restored {name} <- .trash/{args.id}")
+    return 0
+
+
+def pin_lines(sdir: Path) -> list[str]:
+    f = sdir / ".pinned"
+    if f.is_file():
+        return f.read_text().splitlines()
+    return [PIN_HEADER, *DEFAULT_PINS]
+
+
+def pin_name(line: str) -> str:
+    return line.split("#", 1)[0].strip()
+
+
+def cmd_pin(args, pin: bool) -> int:
+    sdir = skills_dir()
+    name = args.name
+    if not NAME_RE.fullmatch(name):
+        return fail(args, f"bad skill name {name!r}")
+    with locked(sdir):
+        lines = pin_lines(sdir)
+        has = any(pin_name(ln) == name for ln in lines)
+        if pin and not has:
+            lines.append(name)
+        elif not pin:
+            lines = [ln for ln in lines if pin_name(ln) != name]
+        write_atomic(sdir / ".pinned", "\n".join(lines) + "\n")
+    log_event(sdir, "pin" if pin else "unpin", name=name)
+    if args.json:
+        emit({"pinned" if pin else "unpinned": name})
+    else:
+        print(f"{'pinned' if pin else 'unpinned'} {name}")
+    return 0
+
+
+def cmd_doctor(args) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import skill_doctor
+    except ImportError:
+        print(
+            "skill_doctor.py not found next to skill_usage.py (not installed yet?)",
+            file=sys.stderr,
+        )
+        return 2
+    return int(skill_doctor.main(["--json"] if args.json else []) or 0)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, json_flag=True):
+        sp = sub.add_parser(name)
+        if json_flag:
+            sp.add_argument("--json", action="store_true")
+        sp.set_defaults(fn=fn)
+        return sp
+
     r = sub.add_parser("record")
     r.add_argument("--agy", action="store_true")
     r.set_defaults(fn=cmd_record)
-    sub.add_parser("report").set_defaults(fn=cmd_report)
-    p = sub.add_parser("prune")
-    p.add_argument("--apply", nargs="*", default=None, metavar="name")
-    p.set_defaults(fn=cmd_prune)
+    add("report", cmd_report)
+    p = add("prune", cmd_prune)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--apply", nargs="*", default=None, metavar="name")
+    mode.add_argument("--auto", action="store_true")
+    p.add_argument("--reason", default=None)
+    c = add("config", cmd_config)
+    c.add_argument("key", choices=["auto_archive"])
+    c.add_argument("value", nargs="?", choices=["on", "off"])
+    add("restore", cmd_restore).add_argument("id")
+    add("pin", lambda a: cmd_pin(a, True)).add_argument("name")
+    add("unpin", lambda a: cmd_pin(a, False)).add_argument("name")
+    add("doctor", cmd_doctor)
     try:
         args = ap.parse_args(argv)
     except SystemExit as e:

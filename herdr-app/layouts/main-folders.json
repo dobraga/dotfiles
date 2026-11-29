@@ -177,7 +177,7 @@
                       "id": "loadout",
                       "type": "block",
                       "content": {
-                        "mod": "dg-loadout"
+                        "mod": "dg-skills"
                       }
                     },
                     {

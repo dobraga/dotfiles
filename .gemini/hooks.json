@@ -99,6 +99,13 @@
         "command": "~/.gemini/hooks/skill_usage.py record --agy",
         "timeout": 5
       }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "~/.gemini/hooks/skill-nudge.py --agy",
+        "timeout": 5
+      }
     ]
   }
 }
