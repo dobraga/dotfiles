@@ -213,10 +213,22 @@ def mod(herdr: Path) -> dict:
     return check("mod", "pass", "dg-skills linked")
 
 
+def requires(sdir: Path) -> dict:
+    fix = "fix or remove the requires: entry in the skill's frontmatter"
+    try:
+        import skill_requires
+    except ImportError:
+        return check("requires", "warn", "skill_requires.py not found next to skill_doctor.py", fix)
+    found = skill_requires.issues(sdir)
+    if found:
+        return check("requires", "warn", "; ".join(f"{i['skill']}: {i['detail']}" for i in found), fix)
+    return check("requires", "pass", "all skill dependencies resolve")
+
+
 def run(home=None, sdir=None) -> list[dict]:
     home = Path(home or os.environ.get("HOME") or Path.home())
     sdir = Path(sdir) if sdir else skills_dir()
-    out = [claude_hooks(home), agy_hooks(home), scripts(home), skills_links(home, sdir), data(home, sdir)]
+    out = [claude_hooks(home), agy_hooks(home), scripts(home), skills_links(home, sdir), data(home, sdir), requires(sdir)]
     herdr = home / ".config" / "herdr-app"
     if herdr.is_dir():
         out += [tasks(herdr), inbox(herdr), mod(herdr)]
