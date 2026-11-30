@@ -5,6 +5,7 @@
 """Compact Bitbucket Cloud client for agents. Reads are free; writes preview unless --yes.
 
 Usage:
+    uv run bb.py status
     uv run bb.py prs [WS/SLUG] [--mine] [--limit N]
     uv run bb.py pr WS/SLUG#ID [--comments N]
     uv run bb.py ci WS/SLUG#ID
@@ -503,9 +504,18 @@ class Reply(Write):
         return "POST", url, payload, "reply"
 
 
+class Login(Command):
+    """Check that the credentials work (exit 0) or fail with the reason."""
+
+    async def run(self, client: Client) -> list[str]:
+        user = await client.get(f"{API}/user")
+        return [f"ok   authenticated as {user.get('display_name', '?')}"]
+
+
 class Bb(BaseSettings, cli_kebab_case=True, cli_prog_name="bb"):
     """Bitbucket Cloud: read PRs, CI and comments; write with --yes."""
 
+    status: CliSubCommand[Login]
     prs: CliSubCommand[Prs]
     pr: CliSubCommand[Pr]
     ci: CliSubCommand[Ci]

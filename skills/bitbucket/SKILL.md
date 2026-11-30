@@ -15,6 +15,16 @@ S=bb.py   # relative to this skill's folder; cd there first, or prefix the folde
 
 `bb.py` reads `BB_EMAIL`, `BB_TOKEN` and optional `BB_WORKSPACE` from the environment, then the dotfiles `.env`. Never print, log or commit them, and never ask the user to paste a token. On a 401 or 403 (the 403 text lists `required=[...] granted=[...]`), read [references/credentials.md](references/credentials.md) for the scope table and the environment-over-`.env` precedence.
 
+## Check, then run
+
+Chain the login check and the command in one Bash call, so a bad login stops before the command runs:
+
+```sh
+uv run $S status && uv run $S prs --mine
+```
+
+If `status` fails, report its message (401 bad credentials, missing `BB_TOKEN`) and stop; see Credentials. Do the same for every command below.
+
 ## Read commands (run freely)
 
 ```sh

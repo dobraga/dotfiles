@@ -9,7 +9,7 @@ Use only `acli jira ...`. Do not call the Jira REST API with `curl` or scripts. 
 
 ## Setup check
 
-Before the first acli call in a session, run `skills/jira/doctor.sh`. If it reports acli missing, tell the user to run `! skills/jira/install.sh` (Linux, macOS, Windows Git Bash; installs to `~/.local/bin`). If it reports not authenticated, tell the user to run `! acli jira auth login` (OAuth in the browser) themselves. Never ask for or print tokens.
+Chain the check and the command in one Bash call, so a failed check stops the run: `skills/jira/doctor.sh && acli jira workitem view KEY-123`. Do this for every acli call below, read or write (a write still needs the user's OK first). If the check reports acli missing, tell the user to run `! skills/jira/install.sh` (Linux, macOS, Windows Git Bash; installs to `~/.local/bin`). If it reports not authenticated, tell the user to run `! acli jira auth login` (OAuth in the browser) themselves. Never ask for or print tokens.
 
 ## Read commands (run freely)
 
