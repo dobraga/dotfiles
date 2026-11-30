@@ -1,0 +1,58 @@
+---
+name: jira
+description: "Read and write Jira Cloud work items (search with JQL, view, create, edit, transition, assign, comment, link) and browse projects, boards and sprints using only the Atlassian CLI `acli`. TRIGGER when the user gives a *.atlassian.net/browse/KEY-123 URL or a Jira key (ABC-123), or asks about Jira tickets, sprints, boards, backlog, or to create/move/comment on a ticket."
+---
+
+# Jira (acli)
+
+Use only `acli jira ...`. Do not call the Jira REST API with `curl` or scripts. If `acli` cannot do something, say so. Docs: https://developer.atlassian.com/cloud/acli/guides/introduction/
+
+## Setup check
+
+Before the first acli call in a session, run `skills/jira/doctor.sh`. If it reports acli missing, tell the user to run `! skills/jira/install.sh` (Linux, macOS, Windows Git Bash; installs to `~/.local/bin`). If it reports not authenticated, tell the user to run `! acli jira auth login` (OAuth in the browser) themselves. Never ask for or print tokens.
+
+## Read commands (run freely)
+
+```sh
+acli jira workitem view KEY-123                          # default fields
+acli jira workitem view KEY-123 --fields '*all' --json   # everything (comments, links, custom fields)
+acli jira workitem search --jql 'project = TEAM AND assignee = currentUser() AND statusCategory != Done'
+acli jira workitem search --jql '...' --fields key,summary,status --limit 50 [--json|--csv|--count|--paginate]
+acli jira workitem comment list --key KEY-123 [--limit 10 --order -created]
+acli jira workitem link list --key KEY-123
+acli jira project list | acli jira project view --key TEAM
+acli jira board search --project TEAM --type scrum
+acli jira board list-sprints --id <board_id>   # flags unverified: acli 1.3.40 prints root help for this command; try --id, then --board
+acli jira sprint view --id <sprint_id>          # same caveat
+acli jira sprint list-workitems --sprint <id> --board <id> [--jql '...']
+```
+
+Prefer `--json` when you need to parse output, and `--fields` to keep it small. `search` without `--limit`/`--paginate` returns one page only. Use `acli jira <group> <cmd> --help` for flags not listed here.
+
+## Write commands (always confirm first)
+
+```sh
+acli jira workitem create --project TEAM --type Task --summary "T" [--description-file f.md] [--assignee @me] [--label a,b] [--parent KEY-1]
+acli jira workitem edit --key KEY-1,KEY-2 [--summary S] [--description-file f.md] [--labels a,b] [--assignee EMAIL]
+acli jira workitem transition --key KEY-1 --status "In Progress"
+acli jira workitem assign --key KEY-1 --assignee @me     # or --remove-assignee
+acli jira workitem comment create --key KEY-1 --body-file c.md
+acli jira workitem link type                             # list link types; `link create` flags are unverified in acli 1.3.40, so ask the user before guessing
+```
+
+Required flow:
+
+1. Show the user the exact command and content (summary, description, comment body, target keys).
+2. Wait for an explicit OK.
+3. Run it, then report the key and URL (`https://<site>.atlassian.net/browse/KEY-123`).
+
+Rules:
+- Bulk targets (`--jql`, `--filter`) first run as a `search` with the same JQL; show the matched keys and count before the write.
+- `--yes` skips acli's own confirmation. Only add it after the user's OK, and never together with `--jql`/`--filter` without having shown the match list.
+- `delete`, `archive` and project/board/sprint deletion are destructive: confirm each key explicitly.
+- Long text: write to a temp `.md` file and use `--description-file` / `--body-file` (offer `/revu` for editing). Plain text only unless the user supplies ADF.
+- `transition --status` takes the status name as defined in the project's workflow; on failure, view the item and report its current status instead of guessing.
+
+## Report back
+
+Give the key, summary, status and assignee for reads; the key, URL and what changed for writes. If something could not be verified, say so.
