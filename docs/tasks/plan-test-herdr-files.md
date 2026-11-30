@@ -9,7 +9,7 @@
   - `files-tabs`: follow the active file tab, accordion folders
   - `settings-custom`: "Files" tab with the two toggles
 - **Out of scope:** PDF search, Herdr Chat, PR panels.
-- **Setup:** reload the mods (restart Herdr). Use this repo as the space folder, and a second space whose folder is a **subfolder of a git repo** (e.g. `~/src/dotfiles/herdr-app`) for the Ctrl+P cases. Files used below: `agents/ds-ml.md` (tables, lists, headings, inline code), `docs/tasks/plan-agy-plan-mode-revu.md` (many `revu` hits), `herdr-app/mods/file-view/main.js` (code).
+- **Setup:** reload the mods (restart Herdr). Use this repo as the space folder, and a second space whose folder is a **subfolder of a git repo** (e.g. `~/src/dotfiles/herdr-app`) for the Ctrl+P cases. Files used below: `skills/ml-report/SKILL.md` (tables, lists, headings, inline code), `docs/tasks/plan-agy-plan-mode-revu.md` (many `revu` hits), `herdr-app/mods/file-view/main.js` (code).
 
 ## Test cases
 
@@ -18,14 +18,14 @@
 - [ ] **A2 Navigate:** Enter / Shift+Enter and Next / Prev move the orange hit and **scroll it to the centre**; wraps past the last / first.
 - [ ] **A3 No match:** type `zzzzqq`: counter shows `No matches`, no crash.
 - [ ] **A4 Clear / close:** clear the query returns to the normal editor (syntax colours back); Escape closes the bar; Ctrl+F reopens with the old query.
-- [ ] **A5 Markdown preview:** open `agents/ds-ml.md` in Preview, search `ds`. Blocks with hits keep headings (sized/bold), bullets, numbered lists, tables (columns + borders, no `|---|` row), `**bold**`, `` `code` `` chips. Blocks without hits render as normal markdown. Enter scrolls to the hit.
+- [ ] **A5 Markdown preview:** open `skills/ml-report/SKILL.md` in Preview, search `ds`. Blocks with hits keep headings (sized/bold), bullets, numbered lists, tables (columns + borders, no `|---|` row), `**bold**`, `` `code` `` chips. Blocks without hits render as normal markdown. Enter scrolls to the hit.
 - [ ] **A6 Known losses (expected, just confirm):** links, italics, images, `- [x]` checkboxes in hit blocks show as raw text; fenced code blocks are not searched.
 - [ ] **A7 Edit safety:** with the bar open and a query typed, the file is read-only until the query is cleared; no text was changed (title shows no dirty dot).
 - [ ] **A8 Non-text:** Ctrl+F on an image / PDF: PDF keeps its own search, image does nothing.
 
 ### B. Right-click menu on file tabs
 - [ ] **B1** right-click a file tab: menu shows Copy relative path, Copy full path, Tab options….
-- [ ] **B2** paste after each copy: relative is `agents/ds-ml.md`, full is `<space root>/agents/ds-ml.md`.
+- [ ] **B2** paste after each copy: relative is `skills/ml-report/SKILL.md`, full is `<space root>/skills/ml-report/SKILL.md`.
 - [ ] **B3** Tab options… opens the original tab menu (rename, move, close).
 - [ ] **B4** right-click a terminal / agent tab: the original menu, unchanged.
 - [ ] **B5** popup is not clipped (112 px height fits 3 rows).
@@ -45,9 +45,9 @@
 - [ ] **D5** terminal / agent tab active: Files tree does not change.
 
 ### E. Accordion
-- [ ] **E1** open `docs`, then `agents` by clicking: `docs` closes.
+- [ ] **E1** open `docs`, then `skills` by clicking: `docs` closes.
 - [ ] **E2** open `docs/tasks`: `docs` stays open; a sibling like `docs/other` closes.
-- [ ] **E3** Ctrl+P a file under `agents/` while `docs` is open: `docs` closes.
+- [ ] **E3** Ctrl+P a file under `skills/` while `docs` is open: `docs` closes.
 - [ ] **E4** re-opening a closed folder reloads its entries (no empty folder).
 
 ### F. Settings → Files toggles

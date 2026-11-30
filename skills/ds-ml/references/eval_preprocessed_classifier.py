@@ -1,26 +1,28 @@
-from typing import List, Optional, Tuple, Any
+from typing import Any
+
 from sklearn.base import BaseEstimator, ClassifierMixin, clone
-from sklearn.utils.validation import check_is_fitted, check_X_y
 from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.validation import check_is_fitted, check_X_y
+
 
 class EvalPreprocessedClassifier(BaseEstimator, ClassifierMixin):
     """Wrapper to transform eval_set before passing to classifier.fit()."""
     def __init__(
         self,
         classifier: Any,
-        preprocessor: Optional[Any] = None
+        preprocessor: Any | None = None
     ) -> None:
         self.classifier = classifier
         self.preprocessor = preprocessor
 
-    def _transform_eval_set(self, eval_set: List[Tuple]) -> List[Tuple]:
+    def _transform_eval_set(self, eval_set: list[tuple]) -> list[tuple]:
         if self.preprocessor is None:
             return eval_set
         
         # Preprocessor is already fitted by the time this is called within fit()
         return [(self.preprocessor.transform(X_), y_) for X_, y_ in eval_set]
 
-    def fit(self, X, y, eval_set: Optional[List[Tuple]] = None, **kwargs):
+    def fit(self, X, y, eval_set: list[tuple] | None = None, **kwargs):
         X, y = check_X_y(X, y)
         check_classification_targets(y)
         

@@ -33,6 +33,7 @@ Rule: **expertise → skill; isolation/parallelism/tool restriction/model tier �
 
 Prerequisite (measure before killing): add agent usage counting (extend `record` hook to `Agent` tool_use `subagent_type`) and look at 2 weeks of data. Convert only unused-or-overlapping ones; archive via the existing `.trash` mechanism so `restore` works.
 Caveat: bodies were skimmed, not diffed against the existing skills; the task below includes the diff.
+Pivot 2026-11-30: qa-roaster became a skill that dispatches a read-only Explore subagent (keeps isolation without a persona agent).
 
 ## Tasks
 | # | task | files | effort |
@@ -56,4 +57,4 @@ Order: 1 (start the clock) ∥ 2 → 3, 4 → 5; 6 after ~2 weeks of #1 data.
 - [x] 3 Seed evals (5 skills, `triggers.jsonl` gitignored) + description fixes (obsidian-cli "daily note" case still misses; open)
 - [x] 4 `requires` check + doctor `requires` (version field dropped: git is the lineage)
 - [x] 5 Report integration (`skill_usage.py report --evals`; scores in `skills/.evals.json` written by `skill_eval.py`, with commit hash)
-- [ ] 6 Agents → skills
+- [x] 6 Agents -> skills (docs/tasks/plan-agents-to-skills.md)

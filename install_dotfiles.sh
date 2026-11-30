@@ -6,7 +6,6 @@ set -e
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS_DIR="${DOTFILES_DIR}/skills"
-AGENTS_DIR="${DOTFILES_DIR}/agents"
 RULES_DIR="${DOTFILES_DIR}/rules"
 CLAUDE_DIR="${DOTFILES_DIR}/.claude"
 GEMINI_DIR="${DOTFILES_DIR}/.gemini"
@@ -121,7 +120,7 @@ link_path() {
 }
 
 # Shared AI agent assets (Claude Code & Antigravity)
-for name in skills agents rules; do
+for name in skills rules; do
   src="${DOTFILES_DIR}/${name}"
   link_path "${src}" "${GEMINI_HOME}/${name}"
   link_path "${src}" "${CLAUDE_HOME}/${name}"
