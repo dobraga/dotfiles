@@ -1,0 +1,71 @@
+---
+name: plan-review
+description: >-
+  Goldfish review of a written plan by three fresh read-only subagents (comprehension, implementation readiness, zoom-out), merged into one Blocker/Major/Nit report and resolved under strict rules. TRIGGER when plan-tasks reaches its review step, or when the user asks to review, audit or goldfish a plan file.
+---
+
+# Plan review (goldfish)
+
+Reviewers see the plan, not the conversation, so they catch what the author and the user both assume (unstated terms, choices left to the worker, files that do not exist, code that already does the job). The author resolves their findings under strict rules; the human gate stays in `plan-tasks`.
+
+## Inputs
+- Plan path (required): make it absolute.
+- Repo root: default `git -C <plan dir> rev-parse --show-toplevel`.
+- Skill dir: the directory holding this SKILL.md (`~/.claude/skills/plan-review` or `~/.gemini/skills/plan-review`).
+- Report path: `${XDG_RUNTIME_DIR:-/tmp}/plan-review/<slug>/round-<n>.md`, `<slug>` = plan file name without `.md` and without a leading `plan-`.
+
+## 0. Guard
+No subagent tool (Claude `Agent`, AGY `invoke_subagent`): print `plan-review not run: a same-context review is not a goldfish review` and stop.
+
+## 1. Reviewers
+| Lens | File | Tier | Effort |
+|---|---|---|---|
+| comprehension | [agents/comprehension.md](agents/comprehension.md) | cheap | low |
+| implementation readiness | [agents/implementation-readiness.md](agents/implementation-readiness.md) | mid | medium |
+| zoom-out | [agents/zoom-out.md](agents/zoom-out.md) | mid | medium |
+
+Launch all three in one message. Claude Code: `subagent_type: "Explore"` (see Isolation), plus `model` and `effort` mapped from the tier as in `plan-tasks`. AGY: `invoke_subagent`. Prompt, verbatim, nothing else added (no conversation, no author justification):
+
+`You are a fresh, read-only plan reviewer with no conversation history; do not ask questions. Read <SKILL_DIR>/agents/<lens>.md and follow it exactly. Plan: <ABS_PLAN_PATH> (read all of it). Repository root: <REPO_ROOT> (read and search it; never edit or write files, never run commands that change files). Return your report as your final message.`
+
+## 2. Failed reviewers
+An error, timeout or empty reply (or one with neither findings nor `NO FINDINGS`) means the reviewer did not review: retry once, then status `not run`. Never count it as zero findings. All three `not run`: the report says so and the chat line says `plan-review not run`.
+
+## 3. Synthesize
+Merge duplicates (same scope, same defect) into one finding that lists every lens and keeps the highest severity. Write the report to the report path in this layout:
+- Title `# Plan review: <plan path>`; line `Round: <n> | Previous: <path or none> | Date: <YYYY-MM-DD>`.
+- `## Reviewer Status`: table `| Lens | Status | Tier |`, status `completed` or `not run`.
+- `## Paraphrase (comprehension)`: verbatim.
+- `## Blocker`, `## Major`, `## Nit` (write `None.` when empty). Each finding is `### B1 <title>` (M1, N1, ...) with bullets `- **Lens:**`, `- **Scope:**`, `- **Finding:**`, `- **Category:**`, `- **Justification:**`, `- **Proposed edit:**`.
+- `## Zoom-out searches`: verbatim.
+- `## Applied`: finding ids, or `none`.
+
+## 4. Resolve
+The session that ran the review (it holds the user's context) gives each finding exactly one category, written into the report:
+- PROPOSE FIX: valid; give the exact replacement text and where.
+- CONTEST: wrong; cite evidence the reviewer could read (repo path and symbol or line, or a plan section).
+- ESCALATE: wrong, but the evidence is outside anything the reviewer could read (a verbal decision, a team convention); goes to the user.
+- DECLINE: a Nit not worth fixing (a Nit may also get PROPOSE FIX).
+
+Rules:
+- A contest needs evidence the reviewer could read; "intentional" is not evidence.
+- Never contest a comprehension gap.
+- Never change a severity; if you disagree, CONTEST with the reason.
+- The author's wish to contest is not evidence.
+- Context that only a zero-context reviewer needs: ESCALATE, not a fix.
+
+## 5. Apply
+Never edit the plan in this session (a hook opens revu on every main-session edit of `docs/tasks/plan-*.md`). One fresh subagent (`mid`, medium) gets only the plan path and the report path, with: "Apply exactly the Proposed edit of every PROPOSE FIX finding. Append every ESCALATE finding as a question under `## Open questions` (create it at the end if missing), prefixed with its id. Change nothing else. Return the ids you applied." Write the ids under `## Applied`. A failed or empty reply: retry once, then `## Applied: not run`.
+
+## 6. Re-audit (at most once)
+If any Blocker or Major was applied, rerun only the lenses that raised them on the edited plan, writing `round-2.md` (sections 2-3 only, no resolve or apply). Never a third round; what remains goes to the user at the gate.
+
+## 7. Output
+The chat shows only `plan-review: <path of the last round's report>`, plus a second line `not run: <lens>, ...` when any reviewer did not run. Never paste findings into the chat.
+
+## Isolation
+Probed 2026-11-30 with a marker planted in the parent conversation and two child agents (Claude Code, headless):
+- Conversation: both `Explore` and `general-purpose` children were clean of conversation (the marker was not visible).
+- Instructions: `general-purpose` is clean of conversation, not of instructions: it received `~/.claude/CLAUDE.md` and `AGENTS.md`. `Explore` is clean of conversation and of instructions: it saw neither.
+- Type chosen: `subagent_type: "Explore"`, because it is also clean of instructions and it read a 400-line file through to its last line (the plan checks this in full).
+- AGY `invoke_subagent` isolation: [UNVERIFIED], not probed.
