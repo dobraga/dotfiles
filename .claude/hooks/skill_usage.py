@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-DEFAULT_PINS = ["skill-evolve", "plan-tasks", "revu", "browser-harness"]
+DEFAULT_PINS = ["skill-evolve", "plan-tasks", "revu", "browser-use"]
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
