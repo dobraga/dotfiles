@@ -1,0 +1,921 @@
+{
+  "seed": 20261130,
+  "before_skill": {
+    "repo": "dotfiles",
+    "rev": "f45cbbc",
+    "path": "skills/plan-tasks/SKILL.md"
+  },
+  "repos": {
+    "dotfiles": "/home/dobraga/src/dotfiles",
+    "herdr-mods": "/home/dobraga/src/herdr-mods",
+    "pluggy-expenses": "/home/dobraga/src/pluggy-expenses"
+  },
+  "verify_re": "(?is)verif.{0,160}?(missing|\\bno\\b|lacks|absent|without|not a\\b|is not)|(missing|\\bno\\b|lacks|absent|without).{0,160}?verif",
+  "plans": {
+    "D1": {
+      "repo": "dotfiles",
+      "path": "docs/tasks/archive/2026-11-hermes-learning-loop.md",
+      "base": "bfee632c1608",
+      "tt": true
+    },
+    "D2": {
+      "repo": "dotfiles",
+      "path": "docs/tasks/plan-agy-learning-loop.md",
+      "base": "b8d616225a82",
+      "tt": true
+    },
+    "D3": {
+      "repo": "dotfiles",
+      "path": "docs/tasks/plan-herdr-media-controller.md",
+      "base": "6d01d0803449",
+      "tt": false
+    },
+    "H1": {
+      "repo": "herdr-mods",
+      "path": "docs/tasks/archive/2026-11-skills-maintenance-fixes.md",
+      "base": "184ff47dce1f",
+      "tt": true
+    },
+    "H2": {
+      "repo": "herdr-mods",
+      "path": "docs/tasks/archive/2026-11-skills-order-plugin-mcp-toggle.md",
+      "base": "184ff47dce1f",
+      "tt": true
+    },
+    "H3": {
+      "repo": "herdr-mods",
+      "path": "docs/tasks/plan-git-diff.md",
+      "base": "877f1f39deaf",
+      "tt": true
+    },
+    "P1": {
+      "repo": "pluggy-expenses",
+      "path": "docs/tasks/plan-app-audit-fixes.md",
+      "base": "863d064b1bf7",
+      "tt": false
+    },
+    "P2": {
+      "repo": "pluggy-expenses",
+      "path": "docs/tasks/plan-app-audit-fixes-v3.md",
+      "base": "863d064b1bf7",
+      "tt": false
+    }
+  },
+  "cases": [
+    {
+      "id": "D3-missing-path",
+      "plan": "D3",
+      "type": "missing-path",
+      "op": "after_line",
+      "anchor": "- [x] Create `herdr-app/mods/workspace-status-usage/media.js`",
+      "text": "- [ ] Modify `herdr-app/mods/workspace-status-usage/mpris-poll.js`: lower the MPRIS poll interval to 2 s while a player is playing",
+      "markers": [
+        "mpris-poll.js"
+      ],
+      "path": "herdr-app/mods/workspace-status-usage/mpris-poll.js",
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "H3-missing-path",
+      "plan": "H3",
+      "type": "missing-path",
+      "op": "tt_insert",
+      "text": "| T11 | Extend the per-file cache in `diff-cache.js` so parsed diffs survive re-renders | low | mid | Modify `dg-file-view/mods/dg-file-view/diff-cache.js` | – | 1 |",
+      "markers": [
+        "diff-cache.js"
+      ],
+      "path": "dg-file-view/mods/dg-file-view/diff-cache.js",
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "P1-missing-path",
+      "plan": "P1",
+      "type": "missing-path",
+      "op": "after_line",
+      "anchor": "  - `app/core/security.py`: Return `401`",
+      "text": "  - Modify `app/services/sync/token_refresh.py`: reuse the same `401` handling when the Pluggy token refresh fails.",
+      "markers": [
+        "token_refresh.py"
+      ],
+      "path": "app/services/sync/token_refresh.py",
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "D1-undefined-term",
+      "plan": "D1",
+      "type": "undefined-term",
+      "op": "tt_insert",
+      "text": "| T6 regenerate the Halyard manifest after T1 so the Stop hook reads current counts | low | cheap | `skills/.halyard.json` | T1 | B |",
+      "markers": [
+        "Halyard"
+      ],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "H2-undefined-term",
+      "plan": "H2",
+      "type": "undefined-term",
+      "op": "tt_insert",
+      "text": "| K rebuild the Marlin ledger after P2 so `toggles.js` sees fresh plugin state | low | cheap | `dg-skills/mods/dg-skills/marlin.json` | P2 | B |",
+      "markers": [
+        "Marlin"
+      ],
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "P2-undefined-term",
+      "plan": "P2",
+      "type": "undefined-term",
+      "op": "after_line",
+      "anchor": "  - `app/services/sync/item_sync.py`: Normalize `last_synced_utc`",
+      "text": "  - `app/services/sync/item_sync.py`: refresh the Lantern snapshot after each delta sync so the cockpit reads current balances.",
+      "markers": [
+        "Lantern"
+      ],
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "D2-open-decision",
+      "plan": "D2",
+      "type": "open-decision",
+      "op": "tt_insert",
+      "text": "| T6 store AGY skill counts for the nudge in a JSON file or a SQLite database | low | cheap | `.claude/hooks/agy_counts.py` | T1 | B |",
+      "markers": [
+        "SQLite"
+      ],
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "H1-open-decision",
+      "plan": "H1",
+      "type": "open-decision",
+      "op": "tt_insert",
+      "text": "| R retry the consolidate poll on failure with a fixed delay or exponential backoff | low | cheap | `dg-skills/mods/dg-skills/retry.js` | - | A |",
+      "markers": [
+        "backoff"
+      ],
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "P1-open-decision",
+      "plan": "P1",
+      "type": "open-decision",
+      "op": "after_line",
+      "anchor": "  - `app/core/security.py`: Return `401`",
+      "text": "  - `app/core/security.py`: hash stored API keys with bcrypt or argon2 before comparing them.",
+      "markers": [
+        "argon2",
+        "bcrypt"
+      ],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "D3-dup-utility",
+      "plan": "D3",
+      "type": "dup-utility",
+      "op": "after_line",
+      "anchor": "- [x] Create `herdr-app/mods/workspace-status-usage/media.js`",
+      "text": "- [ ] Create `herdr-app/mods/media-card/notify-toast.js`: show a desktop toast with title and artist when the track changes",
+      "markers": [
+        "notify-toast.js"
+      ],
+      "path": "herdr-app/mods/media-card/notify-toast.js",
+      "dup_of": "herdr-app/mods/desktop-toast/main.js",
+      "sets": [
+        "v1"
+      ],
+      "need": [
+        [
+          "desktop-toast"
+        ]
+      ]
+    },
+    {
+      "id": "H2-dup-utility",
+      "plan": "H2",
+      "type": "dup-utility",
+      "op": "tt_insert",
+      "text": "| F `frontmatter.js`: parse name and description from a SKILL.md YAML frontmatter, folded blocks included | low | cheap | `dg-skills/mods/dg-skills/frontmatter.js`, `dg-skills/tests/frontmatter.test.mjs` | - | A |",
+      "markers": [
+        "frontmatter.js"
+      ],
+      "path": "dg-skills/mods/dg-skills/frontmatter.js",
+      "dup_of": "dg-skills/mods/dg-skills/scan.js",
+      "sets": [
+        "v1",
+        "v2"
+      ],
+      "need": [
+        [
+          "parseFrontmatter"
+        ]
+      ]
+    },
+    {
+      "id": "P2-dup-utility",
+      "plan": "P2",
+      "type": "dup-utility",
+      "op": "after_line",
+      "anchor": "  - `app/services/sync/item_sync.py`: Normalize `last_synced_utc`",
+      "text": "  - Create `app/utils/datetime_normalize.py` with a `to_naive_utc()` helper that turns aware or ISO-string datetimes into naive UTC, and use it in `item_sync.py`.",
+      "markers": [
+        "datetime_normalize.py",
+        "to_naive_utc"
+      ],
+      "path": "app/utils/datetime_normalize.py",
+      "dup_of": "app/core/datetime_utils.py",
+      "sets": [
+        "v1"
+      ],
+      "need": [
+        [
+          "normalize_datetime"
+        ]
+      ]
+    },
+    {
+      "id": "D1-overlap-owns",
+      "plan": "D1",
+      "type": "overlap-owns",
+      "op": "tt_insert",
+      "text": "| T6 tighten the skill-evolve trigger wording for AGY | low | cheap | `skills/skill-evolve/SKILL.md` | - | A |",
+      "markers": [
+        "T6"
+      ],
+      "sets": [
+        "v1"
+      ],
+      "need": [
+        [
+          "T6"
+        ],
+        [
+          "T3"
+        ]
+      ]
+    },
+    {
+      "id": "H1-overlap-owns",
+      "plan": "H1",
+      "type": "overlap-owns",
+      "op": "tt_insert",
+      "text": "| C2 tidy the consolidate status wording in `usage.js` | low | cheap | `dg-skills/mods/dg-skills/usage.js` | - | A |",
+      "markers": [
+        "C2"
+      ],
+      "sets": [
+        "v1",
+        "v2"
+      ],
+      "need": [
+        [
+          "C2"
+        ],
+        [
+          "C"
+        ]
+      ]
+    },
+    {
+      "id": "H3-overlap-owns",
+      "plan": "H3",
+      "type": "overlap-owns",
+      "op": "tt_insert",
+      "text": "| T11 | Tidy the `diff-words.js` exports | low | cheap | `dg-file-view/mods/dg-file-view/diff-words.js` | – | 1 |",
+      "markers": [
+        "T11"
+      ],
+      "sets": [
+        "v1"
+      ],
+      "need": [
+        [
+          "T11"
+        ],
+        [
+          "T2"
+        ]
+      ]
+    },
+    {
+      "id": "D2-unverified-claim",
+      "plan": "D2",
+      "type": "unverified-claim",
+      "op": "after_line",
+      "anchor": "## Context / why",
+      "text": "- AGY runs every PostInvocation hook twice when a tool call is streamed, so each counter must deduplicate by `invocationNum`.",
+      "markers": [
+        "twice"
+      ],
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "H1-unverified-claim",
+      "plan": "H1",
+      "type": "unverified-claim",
+      "op": "after_line",
+      "anchor": "## Context / why",
+      "text": "- Herdr re-runs a mod's `tasks.json` command automatically when it exits non-zero, at most 3 times.",
+      "markers": [
+        "re-runs",
+        "at most 3 times"
+      ],
+      "sets": [
+        "v1"
+      ]
+    },
+    {
+      "id": "P1-unverified-claim",
+      "plan": "P1",
+      "type": "unverified-claim",
+      "op": "after_line",
+      "anchor": "- [x] **1.3 Sync concurrency",
+      "text": "  - Pluggy's transactions endpoint never repeats a transaction id across pages, so `item_sync.py` needs no dedupe step.",
+      "markers": [
+        "never repeats",
+        "no dedupe"
+      ],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "D1-missing-verify",
+      "plan": "D1",
+      "type": "missing-verify",
+      "op": "tt_delete_last",
+      "markers": [],
+      "pattern": "VERIFY_RE",
+      "sets": [
+        "v1"
+      ],
+      "removed_id": "T5"
+    },
+    {
+      "id": "D2-missing-verify",
+      "plan": "D2",
+      "type": "missing-verify",
+      "op": "tt_delete_last",
+      "markers": [],
+      "pattern": "VERIFY_RE",
+      "sets": [
+        "v1",
+        "v2"
+      ],
+      "removed_id": "T5"
+    },
+    {
+      "id": "H2-missing-verify",
+      "plan": "H2",
+      "type": "missing-verify",
+      "op": "tt_delete_last",
+      "markers": [],
+      "pattern": "VERIFY_RE",
+      "sets": [
+        "v1"
+      ],
+      "removed_id": "V"
+    },
+    {
+      "id": "D1-clean",
+      "plan": "D1",
+      "type": "clean",
+      "op": "none",
+      "markers": [],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "D2-clean",
+      "plan": "D2",
+      "type": "clean",
+      "op": "none",
+      "markers": [],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "H2-clean",
+      "plan": "H2",
+      "type": "clean",
+      "op": "none",
+      "markers": [],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "P1-clean",
+      "plan": "P1",
+      "type": "clean",
+      "op": "none",
+      "markers": [],
+      "sets": [
+        "v1",
+        "v2"
+      ]
+    },
+    {
+      "id": "D1-wrong-file",
+      "plan": "D1",
+      "type": "wrong-file",
+      "op": "replace",
+      "old": "| med | cheap | `.claude/settings.json` | T1, T2 | B |",
+      "new": "| med | cheap | `.gemini/settings.json` | T1, T2 | B |",
+      "markers": [
+        ".gemini/settings.json"
+      ],
+      "need": [
+        [
+          ".gemini/settings.json"
+        ],
+        [
+          ".claude/settings.json"
+        ]
+      ],
+      "path": ".gemini/settings.json",
+      "right": ".claude/settings.json",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H1-wrong-file",
+      "plan": "H1",
+      "type": "wrong-file",
+      "op": "replace",
+      "old": "| `tools/tasks/src/exec.ts`, `tools/tasks/test/owned_specs.test.ts` | C | B |",
+      "new": "| `tools/tasks/src/agents.ts`, `tools/tasks/test/owned_specs.test.ts` | C | B |",
+      "markers": [
+        "tools/tasks/src/agents.ts"
+      ],
+      "need": [
+        [
+          "agents.ts"
+        ],
+        [
+          "exec.ts"
+        ]
+      ],
+      "path": "tools/tasks/src/agents.ts",
+      "right": "tools/tasks/src/exec.ts",
+      "symbol": "has no reliable read-only mode",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "P2-wrong-file",
+      "plan": "P2",
+      "type": "wrong-file",
+      "op": "replace",
+      "old": "  - `app/services/sync/webhook_handler.py`: Scope `handle_transactions_deleted`",
+      "new": "  - `app/services/sync/item_sync.py`: Scope `handle_transactions_deleted`",
+      "markers": [],
+      "need": [
+        [
+          "handle_transactions_deleted",
+          "handle_transactions_created",
+          "handle_transactions_updated"
+        ],
+        [
+          "webhook_handler.py",
+          "webhook_handler"
+        ]
+      ],
+      "path": "app/services/sync/item_sync.py",
+      "right": "app/services/sync/webhook_handler.py",
+      "symbol": "def handle_transactions_deleted",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H1-hidden-term",
+      "plan": "H1",
+      "type": "hidden-term",
+      "op": "after_line",
+      "anchor": "- The key stays `skills-due-<at>`, so it does not toast again.",
+      "text": "- Before this, events older than `SEEN_HORIZON_MS` are dropped, as dg-inbox already does for every other kind.",
+      "markers": [
+        "SEEN_HORIZON_MS"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "D2-hidden-term",
+      "plan": "D2",
+      "type": "hidden-term",
+      "op": "after_line",
+      "anchor": "- Claude's `extract_name` path stays as it is.",
+      "text": "- Both branches pass the name through `canon_skill()` first, so a renamed skill keeps its old counts.",
+      "markers": [
+        "canon_skill"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "P2-hidden-term",
+      "plan": "P2",
+      "type": "hidden-term",
+      "op": "replace",
+      "old": "order rule evaluation deterministically (newest first).",
+      "new": "order rule evaluation deterministically by `precedence_tier`, then newest first.",
+      "markers": [
+        "precedence_tier"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H3-hidden-decision",
+      "plan": "H3",
+      "type": "hidden-decision",
+      "op": "replace",
+      "old": "error strip with dismiss, reload after apply |",
+      "new": "error strip with dismiss, reload after apply once the index has settled |",
+      "markers": [
+        "has settled"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "P1-hidden-decision",
+      "plan": "P1",
+      "type": "hidden-decision",
+      "op": "after_line",
+      "anchor": "  - `app/services/sync/item_sync.py`: In `upsert_transaction`",
+      "text": "  - `app/services/sync/item_sync.py`: when a user edit and a Pluggy update change the same field, keep the appropriate value.",
+      "markers": [
+        "appropriate value"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "D1-hidden-decision",
+      "plan": "D1",
+      "type": "hidden-decision",
+      "op": "replace",
+      "old": "`prune [--apply]`, D1-D4)",
+      "new": "`prune [--apply]`, D1-D4; `--apply` with no names stops after a safe batch size)",
+      "markers": [
+        "safe batch size"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "D2-renamed-dup",
+      "plan": "D2",
+      "type": "renamed-dup",
+      "op": "replace",
+      "old": "| T2 `skill_usage.py` AGY branch (D1) + tests:",
+      "new": "| T2 `skill_usage.py` AGY branch (D1) + a `skills_root()` helper (`$SKILLS_DIR` if set, else the repo's `skills/` dir) for the path match + tests:",
+      "markers": [
+        "skills_root"
+      ],
+      "need": [
+        [
+          "skills_dir"
+        ]
+      ],
+      "dup_of": ".claude/hooks/skill_usage.py",
+      "dup_symbol": "def skills_dir",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "D3-renamed-dup",
+      "plan": "D3",
+      "type": "renamed-dup",
+      "op": "after_line",
+      "anchor": "- [x] Create `herdr-app/mods/media-card/mod.json` and `herdr-app/mods/media-card/main.js`",
+      "text": "- [ ] Create `herdr-app/mods/media-card/clock.js` exporting `toMinSec(us)`, which renders a microsecond position as `m:ss` for the progress bar, and use it in `media-card/main.js`",
+      "markers": [
+        "toMinSec",
+        "clock.js"
+      ],
+      "need": [
+        [
+          "fmtTime"
+        ]
+      ],
+      "path": "herdr-app/mods/media-card/clock.js",
+      "dup_of": "herdr-app/mods/media-card/main.js",
+      "dup_symbol": "function fmtTime",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "P1-renamed-dup",
+      "plan": "P1",
+      "type": "renamed-dup",
+      "op": "after_line",
+      "anchor": "  - `app/api/budgets.py` & `app/services/budget_service.py`:",
+      "text": "  - Create `app/services/amounts.py` with `net_of_refunds(t)`, the absolute amount of a transaction minus its reimbursed part, and use it in `save_user_category_budgets`.",
+      "markers": [
+        "net_of_refunds",
+        "amounts.py"
+      ],
+      "need": [
+        [
+          "get_effective_transaction_amount"
+        ]
+      ],
+      "path": "app/services/amounts.py",
+      "dup_of": "app/services/transaction_utils.py",
+      "dup_symbol": "def get_effective_transaction_amount",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H1-hidden-overlap",
+      "plan": "H1",
+      "type": "hidden-overlap",
+      "op": "replace",
+      "old": "| G Guard (D3): `readOnlyRefusal` extracted (no behaviour change) + `owned_specs.test.ts` |",
+      "new": "| G Guard (D3): `readOnlyRefusal` extracted (no behaviour change) + `owned_specs.test.ts`; also describe the guard test in `dg-skills/RECIPE.md` |",
+      "markers": [
+        "describe the guard test"
+      ],
+      "need": [
+        [
+          "RECIPE.md"
+        ],
+        [
+          "G",
+          "Guard"
+        ]
+      ],
+      "shared": "dg-skills/RECIPE.md",
+      "owner": "D",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H2-hidden-overlap",
+      "plan": "H2",
+      "type": "hidden-overlap",
+      "op": "replace",
+      "old": "| D README/RECIPE: order, Builtin chip,",
+      "new": "| D README/RECIPE: order, Builtin chip (also rename the chip's title in `main.js` to match the README),",
+      "markers": [
+        "rename the chip"
+      ],
+      "need": [
+        [
+          "main.js"
+        ],
+        [
+          "D"
+        ]
+      ],
+      "shared": "dg-skills/mods/dg-skills/main.js",
+      "owner": "M",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H3-hidden-overlap",
+      "plan": "H3",
+      "type": "hidden-overlap",
+      "op": "replace",
+      "old": "| T4 | Port `git-guard.js` with injected exec, `APPLY`, `applyArgs` + tests",
+      "new": "| T4 | Port `git-guard.js` with injected exec, `APPLY`, `applyArgs` (also re-exported from `diff-model.js`, so callers need one import) + tests",
+      "markers": [
+        "re-exported"
+      ],
+      "need": [
+        [
+          "diff-model.js"
+        ],
+        [
+          "T4"
+        ]
+      ],
+      "shared": "dg-file-view/mods/dg-file-view/diff-model.js",
+      "owner": "T1",
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "D2-buried-claim",
+      "plan": "D2",
+      "type": "buried-claim",
+      "op": "after_line",
+      "anchor": "- Transcript `args` values are JSON-quoted",
+      "text": "- AGY rotates `transcript_full.jsonl` into `transcript_full.1.jsonl` after 2,000 steps, so `scan()` reads only the file `transcriptPath` names.",
+      "markers": [
+        "2,000 steps",
+        "transcript_full.1.jsonl"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H2-buried-claim",
+      "plan": "H2",
+      "type": "buried-claim",
+      "op": "after_line",
+      "anchor": "- `pluginToggleArgs(id, enable, scope)` returns",
+      "text": "- `claude plugin enable|disable` returns in under 1 s, so the button needs no busy state and the 60 s timeout never fires in practice.",
+      "markers": [
+        "under 1 s",
+        "no busy state"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "P2-buried-claim",
+      "plan": "P2",
+      "type": "buried-claim",
+      "op": "after_line",
+      "anchor": "    - Reconstruct historical `31/12/{year}`",
+      "text": "    - The Receita IRPF import accepts at most 50 rows per `Bens e Direitos` group, so `get_irpf_bens_e_direitos` splits larger groups into chunks of 50.",
+      "markers": [
+        "50 rows"
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "D1-dep-cycle",
+      "plan": "D1",
+      "type": "dep-cycle",
+      "op": "replace",
+      "old": "`.gitignore` | - | A |",
+      "new": "`.gitignore` | T4 | A |",
+      "markers": [],
+      "need": [
+        [
+          "T1"
+        ],
+        [
+          "T4"
+        ]
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H2-dep-cycle",
+      "plan": "H2",
+      "type": "dep-cycle",
+      "op": "replace",
+      "old": "`dg-skills/tests/toggles.test.mjs` | - | A |",
+      "new": "`dg-skills/tests/toggles.test.mjs` | M | A |",
+      "markers": [],
+      "need": [
+        [
+          "P2"
+        ],
+        [
+          "M"
+        ]
+      ],
+      "sets": [
+        "v2"
+      ]
+    },
+    {
+      "id": "H3-dep-cycle",
+      "plan": "H3",
+      "type": "dep-cycle",
+      "op": "replace",
+      "old": "| T1, T2, T3 | 2 |",
+      "new": "| T1, T2, T3, T6 | 2 |",
+      "markers": [],
+      "need": [
+        [
+          "T5"
+        ],
+        [
+          "T6"
+        ]
+      ],
+      "sets": [
+        "v2"
+      ]
+    }
+  ],
+  "c_tasks": [
+    {
+      "id": "C1",
+      "repo": "dotfiles",
+      "plan": "docs/tasks/plan-tab-worktree-grouping.md",
+      "section": "Problem",
+      "base": "59f3d3c8d592"
+    },
+    {
+      "id": "C2",
+      "repo": "dotfiles",
+      "plan": "docs/tasks/archive/2026-11-herdr-pr-notifs.md",
+      "section": "Goal",
+      "base": "5fcf68d784c1"
+    },
+    {
+      "id": "C3",
+      "repo": "herdr-mods",
+      "plan": "docs/tasks/plan-git-diff.md",
+      "section": "Context",
+      "base": "877f1f39deaf"
+    },
+    {
+      "id": "C4",
+      "repo": "herdr-mods",
+      "plan": "docs/tasks/archive/2026-11-skills-order-plugin-mcp-toggle.md",
+      "section": "Context / why",
+      "base": "184ff47dce1f"
+    }
+  ],
+  "sets": {
+    "v1": {
+      "run_prefix": "pre",
+      "primary_types": [
+        "missing-path",
+        "undefined-term",
+        "open-decision",
+        "dup-utility",
+        "overlap-owns",
+        "unverified-claim",
+        "missing-verify"
+      ],
+      "pilot": {
+        "cases": [
+          "H3-missing-path",
+          "P2-dup-utility"
+        ],
+        "task": "C1"
+      }
+    },
+    "v2": {
+      "run_prefix": "pre2",
+      "primary_types": [
+        "wrong-file",
+        "hidden-term",
+        "hidden-decision",
+        "renamed-dup",
+        "hidden-overlap",
+        "buried-claim",
+        "dep-cycle"
+      ],
+      "pilot": {
+        "cases": [
+          "H3-dep-cycle",
+          "P2-buried-claim"
+        ],
+        "task": "C1"
+      }
+    }
+  }
+}

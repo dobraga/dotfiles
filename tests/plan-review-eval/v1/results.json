@@ -1,0 +1,508 @@
+{
+  "ab_runs": {
+    "contaminated": 1,
+    "not_run": 0,
+    "ok": 74,
+    "total": 75
+  },
+  "arms": {
+    "base": {
+      "R_macro": 1.0,
+      "cost": {
+        "median": 0.18142049999999998,
+        "total": 4.379767
+      },
+      "fp": {
+        "all_runs": 24,
+        "by_pattern_all": {
+          "FP-create": 5,
+          "FP-exists": 15,
+          "FP-verify": 31
+        },
+        "by_pattern_clean": {
+          "FP-create": 0,
+          "FP-exists": 1,
+          "FP-verify": 7
+        },
+        "clean_run_share": 1.0,
+        "clean_runs": 3,
+        "findings_per_clean_run": 7.0,
+        "per_clean_run": 2.6666666666666665,
+        "per_run_all": 2.125
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": null,
+      "recall": {
+        "dup-utility": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "diagnosed_rate": 0.6666666666666666,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        }
+      },
+      "runs": {
+        "bad": 51,
+        "bad_share": 0.68,
+        "contaminated": 1,
+        "expected": 75,
+        "not_run": 0,
+        "ok": 24
+      },
+      "tokens": {
+        "cache_creation": 594567,
+        "cache_read": 5544979,
+        "input": 342,
+        "output": 144632
+      },
+      "wall_s": {
+        "median": 42.011,
+        "total": 1057.027
+      }
+    },
+    "one": {
+      "R_macro": 0.9047619047619048,
+      "cost": {
+        "median": 0.223568,
+        "total": 5.412332
+      },
+      "fp": {
+        "all_runs": 25,
+        "by_pattern_all": {
+          "FP-create": 5,
+          "FP-exists": 11,
+          "FP-verify": 40
+        },
+        "by_pattern_clean": {
+          "FP-create": 0,
+          "FP-exists": 3,
+          "FP-verify": 3
+        },
+        "clean_run_share": 1.0,
+        "clean_runs": 4,
+        "findings_per_clean_run": 11.0,
+        "per_clean_run": 1.5,
+        "per_run_all": 2.24
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": null,
+      "recall": {
+        "dup-utility": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "diagnosed_rate": 0.6666666666666666,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 0.3333333333333333,
+          "diagnosed_rate": 0.3333333333333333,
+          "hit_bm_rate": 0.3333333333333333,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.3333333333333333
+        }
+      },
+      "runs": {
+        "bad": 50,
+        "bad_share": 0.6666666666666666,
+        "contaminated": 0,
+        "expected": 75,
+        "not_run": 0,
+        "ok": 25
+      },
+      "tokens": {
+        "cache_creation": 764594,
+        "cache_read": 4743129,
+        "input": 478,
+        "output": 243018
+      },
+      "wall_s": {
+        "median": 64.59,
+        "total": 1570.584
+      }
+    },
+    "three": {
+      "R_macro": 1.0,
+      "cost": {
+        "median": 0.359243,
+        "total": 9.148602
+      },
+      "fp": {
+        "all_runs": 25,
+        "by_pattern_all": {
+          "FP-create": 5,
+          "FP-exists": 16,
+          "FP-verify": 48
+        },
+        "by_pattern_clean": {
+          "FP-create": 0,
+          "FP-exists": 0,
+          "FP-verify": 10
+        },
+        "clean_run_share": 0.75,
+        "clean_runs": 4,
+        "findings_per_clean_run": 23.0,
+        "per_clean_run": 2.5,
+        "per_run_all": 2.76
+      },
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": 0,
+      "recall": {
+        "dup-utility": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "diagnosed_rate": 1.0,
+          "hit_bm_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        }
+      },
+      "runs": {
+        "bad": 50,
+        "bad_share": 0.6666666666666666,
+        "contaminated": 0,
+        "expected": 75,
+        "not_run": 0,
+        "ok": 25
+      },
+      "tokens": {
+        "cache_creation": 1521510,
+        "cache_read": 8036938,
+        "input": 896,
+        "output": 534941
+      },
+      "wall_s": {
+        "median": 76.76,
+        "total": 2023.103
+      }
+    }
+  },
+  "c_runs": {
+    "contaminated": 0,
+    "not_run": 0,
+    "ok": 8,
+    "total": 8
+  },
+  "cap_usd": 300.0,
+  "clean_fp_run_share": {
+    "base": 1.0,
+    "one": 1.0,
+    "three": 0.75
+  },
+  "cost_source": "result",
+  "part_c": {
+    "checks": {
+      "after": {
+        "arch_sections": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "group_disjoint": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "owns_exist": {
+          "fail": 1,
+          "n/a": 0,
+          "pass": 3,
+          "rate": 0.75
+        },
+        "owns_prefixed": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "table": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "template_order": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "tests_per_task": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "verify_last": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        }
+      },
+      "before": {
+        "arch_sections": {
+          "fail": 0,
+          "n/a": 4,
+          "pass": 0,
+          "rate": null
+        },
+        "group_disjoint": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "owns_exist": {
+          "fail": 0,
+          "n/a": 4,
+          "pass": 0,
+          "rate": null
+        },
+        "owns_prefixed": {
+          "fail": 4,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "table": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "template_order": {
+          "fail": 4,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "tests_per_task": {
+          "fail": 4,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "verify_last": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        }
+      }
+    },
+    "per_task_median": {
+      "after": {
+        "C1": 1.0,
+        "C2": 0.875,
+        "C3": 1.0,
+        "C4": 1.0
+      },
+      "before": {
+        "C1": 0.5,
+        "C2": 0.5,
+        "C3": 0.5,
+        "C4": 0.5
+      }
+    },
+    "runs": 8
+  },
+  "total_cost_usd": 28.469665,
+  "verdict": {
+    "C_median_cost": {
+      "base": 0.18142049999999998,
+      "one": 0.223568,
+      "three": 0.359243
+    },
+    "FP": {
+      "base": 2.6666666666666665,
+      "one": 1.5,
+      "three": 2.5
+    },
+    "R": {
+      "base": 1.0,
+      "one": 0.9047619047619048,
+      "three": 1.0
+    },
+    "inconclusive": {
+      "bad_share": {
+        "base": 0.68,
+        "one": 0.6666666666666666,
+        "three": 0.6666666666666666
+      },
+      "max_allowed": 0.15,
+      "triggered": true
+    },
+    "rule_a": {
+      "delta_macro_points": 9.52381,
+      "delta_ok": false,
+      "fp_ok": false,
+      "pass": false,
+      "types_ge_30_count": 1,
+      "types_ge_30_points": [
+        "unverified-claim"
+      ],
+      "types_ok": false
+    },
+    "rule_b": {
+      "K": 1.6068623416589136,
+      "K_ok": false,
+      "fp_ok": false,
+      "pass": false,
+      "recall_ok": true
+    },
+    "sanity": {
+      "line": "goldfish not shown to beat a same-context review",
+      "max_one_three_lt_base_plus_10_points": true
+    },
+    "verdict": "INCONCLUSIVE"
+  }
+}
