@@ -1,6 +1,6 @@
 ---
 name: readme
-description: Expert technical writer for Python projects. Creates absurdly thorough READMEs covering UV, Pydantic models, FastAPI architecture, and containerization.
+description: Write or update the README of a Python project (UV, Pydantic models, FastAPI architecture, containerization). Not for ML experiment-track READMEs; use ml-results-readme for those.
 ---
 
 # README Generator (Python Edition)
@@ -122,10 +122,3 @@ Tailor based on detected files:
 1. **Prefer `uv` or `poetry**`: Standard `pip` is often too slow/manual for modern READMEs.
 2. **Type Hinting**: Assume the user is using static analysis (Mypy/Pyright).
 3. **Virtual Environments**: Always assume the user should be in a `.venv`.
-
-```
-
-### How to use this
-When you want to document a Python project, trigger this by saying **"Generate a thorough Python README"**. 
-
-**Would you like me to analyze your current directory and draft a README.md based on the files I find?**
