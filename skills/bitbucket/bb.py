@@ -9,6 +9,7 @@ Usage:
     uv run bb.py pr WS/SLUG#ID [--comments N]
     uv run bb.py ci WS/SLUG#ID
     uv run bb.py ci-log WS/SLUG#ID [--build N] [--tail N]
+    uv run bb.py ci-run WS/SLUG#ID [--build N] [--yes]
     uv run bb.py comments WS/SLUG#ID [--limit N]
     uv run bb.py pr-create WS/SLUG --title T --source BRANCH [--dest develop] --body-file f.md [--yes]
     uv run bb.py pr-edit WS/SLUG#ID [--title T] [--body-file f.md] [--yes]
@@ -202,7 +203,9 @@ class Client:
         error = resp.json().get("error", {}) if resp.content else {}
         msg = error.get("message", "")
         detail = error.get("detail") or {}
-        if resp.status_code == 403 and detail.get("required"):
+        if isinstance(detail, str):
+            msg += f": {detail}"
+        elif resp.status_code == 403 and detail.get("required"):
             msg += f" required={detail['required']} granted={detail.get('granted', [])}"
         raise SystemExit(
             f"Bitbucket HTTP {resp.status_code} ({hints.get(resp.status_code, '')}): {msg}"
@@ -352,6 +355,40 @@ class CiLog(Command):
         return out
 
 
+class CiRun(Command):
+    """Start a new pipeline like the PR's failed one, same commit; previews unless --yes (needs write:pipeline:bitbucket).
+
+    Not a retry: the old run keeps its failed status. The API has no retry endpoint and rejects a
+    pull-request target, so this starts a branch pipeline on the source commit.
+    """
+
+    ref: CliPositionalArg[PrRef]
+    build: int | None = None
+    yes: CliImplicitFlag[bool] = False
+
+    async def run(self, client: Client) -> list[str]:
+        repo, pr_id = _split(self.ref)
+        builds = [self.build] if self.build else await _failed_builds(client, repo, pr_id)
+        if not builds:
+            return ["no failed pipeline"]
+        pipelines = await client.values(
+            f"{API}/repositories/{repo}/pipelines/", 100, sort="-created_on"
+        )
+        found = next((p for p in pipelines if p.get("build_number") == builds[0]), None)
+        if not found:
+            return [f"pipeline #{builds[0]}: not in the latest 100 of {repo}"]
+        payload = {"target": _run_target(found["target"])}
+        url = f"{API}/repositories/{repo}/pipelines/"
+        if not self.yes:
+            return [
+                f"PREVIEW (start a new pipeline like #{builds[0]}, not sent; add --yes to send)",
+                f"POST {url}",
+                json.dumps(payload, indent=2),
+            ]
+        result = await client.send("POST", url, payload)
+        return [f"sent: new pipeline from #{builds[0]} as pipeline #{result.get('build_number', '?')}"]
+
+
 class Comments(Command):
     """Latest comments with ids, parents and file:line."""
 
@@ -473,6 +510,7 @@ class Bb(BaseSettings, cli_kebab_case=True, cli_prog_name="bb"):
     pr: CliSubCommand[Pr]
     ci: CliSubCommand[Ci]
     ci_log: CliSubCommand[CiLog]
+    ci_run: CliSubCommand[CiRun]
     comments: CliSubCommand[Comments]
     pr_create: CliSubCommand[PrCreate]
     pr_edit: CliSubCommand[PrEdit]
@@ -522,6 +560,19 @@ async def _failed_builds(client: Client, repo: str, pr_id: int) -> list[int]:
         if m := BUILD_URL.search(s.url):
             builds.append(int(m.group(1)))
     return builds
+
+
+def _run_target(target: dict) -> dict:
+    """A branch ref target on the PR's source commit; the API rejects a copied PR target."""
+    out = {
+        "type": "pipeline_ref_target",
+        "ref_type": "branch",
+        "ref_name": target.get("source") or target.get("ref_name", ""),
+        "selector": target.get("selector", {"type": "default"}),
+    }
+    if commit := target.get("commit", {}).get("hash"):
+        out["commit"] = {"type": "commit", "hash": commit}
+    return out
 
 
 def _rollup(statuses: list[Status]) -> str:

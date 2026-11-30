@@ -13,19 +13,7 @@ S=bb.py   # relative to this skill's folder; cd there first, or prefix the folde
 
 ## Credentials
 
-`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment, then the dotfiles repo's `.env` (gitignored). The environment wins: a `BB_TOKEN` exported by the shell (`~/.zshrc` sources `~/.env`, a link to that `.env`) is the one used, and it is fixed at shell start, so after changing the file restart the session or unset the variable. Never print, log or commit the values, and never ask the user to paste a token. A 401 means bad credentials. A 403 means the token lacks a scope, and the error text lists `required=[...] granted=[...]`; scopes are fixed when a token is created, so a missing one means a new token.
-
-Scopes the token needs (all end in `:bitbucket`):
-
-| Scope | What it allows | Commands that need it |
-|---|---|---|
-| `read:pullrequest` | View and list PRs, their CI statuses, diffstat and comments | `prs`, `pr`, `ci`, `comments` |
-| `write:pullrequest` | Create and update PRs, comment, reply, approve, merge | `pr-create`, `pr-edit`, `comment`, `reply` |
-| `read:repository` | Read repository data | granted on the working token; not shown to be required by itself |
-| `read:user` | Read the token owner's account | `prs --mine` (also needs `BB_WORKSPACE`) |
-| `read:pipeline` | List pipelines and steps, read step logs | `ci-log` |
-
-Verified on a token with exactly these five: `write:pullrequest` alone created a PR without `write:repository`. Do not add `write:pipeline` (it can trigger and stop pipelines) or `write:repository`.
+`bb.py` reads `BB_EMAIL`, `BB_TOKEN` and optional `BB_WORKSPACE` from the environment, then the dotfiles `.env`. Never print, log or commit them, and never ask the user to paste a token. On a 401 or 403 (the 403 text lists `required=[...] granted=[...]`), read [references/credentials.md](references/credentials.md) for the scope table and the environment-over-`.env` precedence.
 
 ## Read commands (run freely)
 
@@ -47,7 +35,10 @@ uv run $S pr-create WS/SLUG --title T --source BRANCH [--dest develop] --body-fi
 uv run $S pr-edit WS/SLUG#ID [--title T] [--body-file f.md]
 uv run $S comment WS/SLUG#ID --body "..." [--path FILE --line N]
 uv run $S reply WS/SLUG#ID <comment_id> --body "..."
+uv run $S ci-run WS/SLUG#ID [--build N]   # start a new pipeline like the failed one (not a retry)
 ```
+
+`ci-run` is not a retry: Bitbucket's API has no retry endpoint and rejects a pull-request target, so it starts a new pipeline on the PR's source branch and commit, and the old failed status stays on the PR next to the new one. Run `ci-log` first, and only start a new one when the failure is not caused by the change (for example a provider download that failed). To retry the same pipeline, use "Rerun" in the Bitbucket UI.
 
 Without `--yes` a write command only prints a PREVIEW (method, URL, body) and sends nothing. Required flow:
 
