@@ -227,3 +227,9 @@ None. (The user approved the scope; D1-D6 are fixed.)
 - [ ] Commit and PR only when the user asks; merge
 - [ ] User live checks 1-4 after merge; log any wrong effort score in `docs/tasks/lessons.md`
 - [ ] Archive to `docs/tasks/archive/YYYY-MM-goldfish-review.md` once merged
+
+## Trigger evals
+`skills/plan-review/evals/triggers.jsonl` (gitignored, run with `python3 tools/skill_eval.py plan-review`):
+- should trigger: goldfish-review a plan file before sign-off; audit a `docs/tasks/plan-*.md` with fresh read-only reviewers before approving; check whether a written plan is implementable by a fresh reader; run plan-review on <plan path>.
+- should not trigger: review a git diff (code-review); open a plan in the browser for inline annotation (revu); plan a new multi-step job (plan-tasks); roast a service for bugs and security holes (qa-roaster).
+- Note: in `claude -p`, a leading `/plan-review` is expanded as a slash command with no Skill tool_use, so the harness cannot score it; the case is phrased without the slash.

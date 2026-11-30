@@ -1,7 +1,7 @@
 ---
 name: plan-review
 description: >-
-  Goldfish review of a written plan by three fresh read-only subagents (comprehension, implementation readiness, zoom-out), merged into one Blocker/Major/Nit report and resolved under strict rules. TRIGGER when plan-tasks reaches its review step, or when the user asks to review, audit or goldfish a plan file.
+  Goldfish review of a written plan by three fresh read-only subagents (comprehension, implementation readiness, zoom-out), merged into one Blocker/Major/Nit report and resolved under strict rules. TRIGGER when plan-tasks reaches its review step, when the user runs /plan-review, or when the user asks to review, audit, goldfish or sanity-check a written plan (a plan file or a plan just written) or whether it is implementable by a fresh reader. Invoke this skill first, before any search or file lookup, even when the user points at an existing file. Not for git diffs or PRs (use code-review), browser annotation (use revu) or writing a new plan (use plan-tasks).
 ---
 
 # Plan review (goldfish)
