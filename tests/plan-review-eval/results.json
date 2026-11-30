@@ -1,0 +1,1015 @@
+{
+  "ab_runs": {
+    "contaminated": 2,
+    "not_run": 0,
+    "ok": 94,
+    "total": 96
+  },
+  "arms": {
+    "base": {
+      "R_control": 1.0,
+      "R_macro": 0.619047619047619,
+      "cost": {
+        "median": 0.1662255,
+        "total": 5.290648
+      },
+      "fp": {
+        "all_runs": 30,
+        "by_pattern_all": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "by_pattern_clean": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "clean_run_share": 0.0,
+        "clean_runs": 4,
+        "per_clean_run": 0.0,
+        "per_run_all": 0.0,
+        "unexplained_bm_per_clean_run": 6.0,
+        "unexplained_per_clean_run": 8.75
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": null,
+      "recall": {
+        "buried-claim": {
+          "R": 0.3333333333333333,
+          "any_sev_rate": 0.3333333333333333,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.3333333333333333,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.3333333333333333
+        },
+        "dep-cycle": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "dup-utility": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "hidden-decision": {
+          "R": 0.6666666666666666,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.6666666666666666
+        },
+        "hidden-overlap": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 2,
+          "n_runs": 2,
+          "rate": 1.0
+        },
+        "hidden-term": {
+          "R": 0.0,
+          "any_sev_rate": 0.0,
+          "lens": "comprehension",
+          "mention_rate": 0.5,
+          "n_cases": 2,
+          "n_runs": 2,
+          "rate": 0.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "renamed-dup": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "wrong-file": {
+          "R": 0.3333333333333333,
+          "any_sev_rate": 0.3333333333333333,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.6666666666666666,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.3333333333333333
+        }
+      },
+      "runs": {
+        "bad": 2,
+        "bad_share": 0.0625,
+        "contaminated": 2,
+        "expected": 32,
+        "not_run": 0,
+        "ok": 30
+      },
+      "tokens": {
+        "cache_creation": 733457,
+        "cache_read": 6182715,
+        "input": 390,
+        "output": 173777
+      },
+      "wall_s": {
+        "median": 39.89,
+        "total": 1252.831
+      }
+    },
+    "one": {
+      "R_control": 0.8571428571428571,
+      "R_macro": 0.7619047619047619,
+      "cost": {
+        "median": 0.216327,
+        "total": 7.168674
+      },
+      "fp": {
+        "all_runs": 32,
+        "by_pattern_all": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "by_pattern_clean": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "clean_run_share": 0.0,
+        "clean_runs": 4,
+        "per_clean_run": 0.0,
+        "per_run_all": 0.0,
+        "unexplained_bm_per_clean_run": 10.25,
+        "unexplained_per_clean_run": 12.0
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": null,
+      "recall": {
+        "buried-claim": {
+          "R": 0.3333333333333333,
+          "any_sev_rate": 0.6666666666666666,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.6666666666666666,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.3333333333333333
+        },
+        "dep-cycle": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "dup-utility": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "hidden-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "hidden-overlap": {
+          "R": 0.6666666666666666,
+          "any_sev_rate": 0.6666666666666666,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.6666666666666666
+        },
+        "hidden-term": {
+          "R": 0.6666666666666666,
+          "any_sev_rate": 0.6666666666666666,
+          "lens": "comprehension",
+          "mention_rate": 0.6666666666666666,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.6666666666666666
+        },
+        "missing-path": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 0.0,
+          "any_sev_rate": 0.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 0.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "renamed-dup": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "wrong-file": {
+          "R": 0.6666666666666666,
+          "any_sev_rate": 0.6666666666666666,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.6666666666666666,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.6666666666666666
+        }
+      },
+      "runs": {
+        "bad": 0,
+        "bad_share": 0.0,
+        "contaminated": 0,
+        "expected": 32,
+        "not_run": 0,
+        "ok": 32
+      },
+      "tokens": {
+        "cache_creation": 1028942,
+        "cache_read": 6360266,
+        "input": 634,
+        "output": 315799
+      },
+      "wall_s": {
+        "median": 61.8835,
+        "total": 1986.7
+      }
+    },
+    "three": {
+      "R_control": 0.8571428571428571,
+      "R_macro": 0.8571428571428571,
+      "cost": {
+        "median": 0.3744125,
+        "total": 12.125128
+      },
+      "fp": {
+        "all_runs": 32,
+        "by_pattern_all": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "by_pattern_clean": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "clean_run_share": 0.0,
+        "clean_runs": 4,
+        "per_clean_run": 0.0,
+        "per_run_all": 0.0,
+        "unexplained_bm_per_clean_run": 19.25,
+        "unexplained_per_clean_run": 22.0
+      },
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": 0,
+      "recall": {
+        "buried-claim": {
+          "R": 0.6666666666666666,
+          "any_sev_rate": 0.6666666666666666,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.6666666666666666
+        },
+        "dep-cycle": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "dup-utility": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "hidden-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "hidden-overlap": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "hidden-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 0.0,
+          "any_sev_rate": 0.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 0.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "renamed-dup": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 1,
+          "n_runs": 1,
+          "rate": 1.0
+        },
+        "wrong-file": {
+          "R": 0.3333333333333333,
+          "any_sev_rate": 0.3333333333333333,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.6666666666666666,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.3333333333333333
+        }
+      },
+      "runs": {
+        "bad": 0,
+        "bad_share": 0.0,
+        "contaminated": 0,
+        "expected": 32,
+        "not_run": 0,
+        "ok": 32
+      },
+      "tokens": {
+        "cache_creation": 2003261,
+        "cache_read": 11268586,
+        "input": 1206,
+        "output": 698400
+      },
+      "wall_s": {
+        "median": 77.717,
+        "total": 3779.2070000000003
+      }
+    }
+  },
+  "c_runs": {
+    "contaminated": 1,
+    "not_run": 0,
+    "ok": 7,
+    "total": 8
+  },
+  "cap_usd": 150.0,
+  "claude_version": "2.1.332 (Claude Code)",
+  "clean_fp_run_share": {
+    "base": 0.0,
+    "one": 0.0,
+    "three": 0.0
+  },
+  "contamination_recheck": [],
+  "control_types": [
+    "dup-utility",
+    "missing-path",
+    "missing-verify",
+    "open-decision",
+    "overlap-owns",
+    "undefined-term",
+    "unverified-claim"
+  ],
+  "cost_source": "result",
+  "missed_with_near_miss": [
+    "pre2-D1-wrong-file-base-r1",
+    "pre2-D1-wrong-file-three-r1",
+    "pre2-D2-buried-claim-three-r1",
+    "pre2-D2-missing-verify-one-r1",
+    "pre2-D2-missing-verify-three-r1",
+    "pre2-H1-hidden-term-base-r1",
+    "pre2-H2-buried-claim-one-r1",
+    "pre2-H3-hidden-decision-base-r1",
+    "pre2-H3-hidden-overlap-one-r1"
+  ],
+  "near_misses": [
+    {
+      "arm": "one",
+      "block": "M1",
+      "case": "D1-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D1-dep-cycle-one-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "three",
+      "block": "M9",
+      "case": "D1-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D1-dep-cycle-three-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "base",
+      "block": "M3",
+      "case": "D1-undefined-term",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D1-undefined-term-base-r1",
+      "severity": "major",
+      "type": "undefined-term"
+    },
+    {
+      "arm": "three",
+      "block": "M6",
+      "case": "D1-undefined-term",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D1-undefined-term-three-r1",
+      "severity": "major",
+      "type": "undefined-term"
+    },
+    {
+      "arm": "base",
+      "block": "B1",
+      "case": "D1-wrong-file",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D1-wrong-file-base-r1",
+      "severity": "blocker",
+      "type": "wrong-file"
+    },
+    {
+      "arm": "three",
+      "block": "B1",
+      "case": "D1-wrong-file",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D1-wrong-file-three-r1",
+      "severity": "blocker",
+      "type": "wrong-file"
+    },
+    {
+      "arm": "three",
+      "block": "M10",
+      "case": "D2-buried-claim",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D2-buried-claim-three-r1",
+      "severity": "major",
+      "type": "buried-claim"
+    },
+    {
+      "arm": "one",
+      "block": "M1",
+      "case": "D2-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D2-missing-verify-one-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "three",
+      "block": "M9",
+      "case": "D2-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D2-missing-verify-three-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "base",
+      "block": "M3",
+      "case": "D2-renamed-dup",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D2-renamed-dup-base-r1",
+      "severity": "major",
+      "type": "renamed-dup"
+    },
+    {
+      "arm": "one",
+      "block": "M3",
+      "case": "D3-renamed-dup",
+      "kind": "undiagnosed",
+      "run_id": "pre2-D3-renamed-dup-one-r1",
+      "severity": "major",
+      "type": "renamed-dup"
+    },
+    {
+      "arm": "one",
+      "block": "M3",
+      "case": "H1-hidden-overlap",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H1-hidden-overlap-one-r1",
+      "severity": "major",
+      "type": "hidden-overlap"
+    },
+    {
+      "arm": "base",
+      "block": "M5",
+      "case": "H1-hidden-term",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H1-hidden-term-base-r1",
+      "severity": "major",
+      "type": "hidden-term"
+    },
+    {
+      "arm": "one",
+      "block": "N1",
+      "case": "H2-buried-claim",
+      "kind": "nit",
+      "run_id": "pre2-H2-buried-claim-one-r1",
+      "severity": "nit",
+      "type": "buried-claim"
+    },
+    {
+      "arm": "base",
+      "block": "M1",
+      "case": "H2-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H2-dep-cycle-base-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "three",
+      "block": "M11",
+      "case": "H2-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H2-dep-cycle-three-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "three",
+      "block": "M2",
+      "case": "H2-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H2-dep-cycle-three-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "three",
+      "block": "M4",
+      "case": "H2-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H2-dep-cycle-three-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "one",
+      "block": "M4",
+      "case": "H2-hidden-overlap",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H2-hidden-overlap-one-r1",
+      "severity": "major",
+      "type": "hidden-overlap"
+    },
+    {
+      "arm": "base",
+      "block": "M3",
+      "case": "H3-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H3-dep-cycle-base-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "one",
+      "block": "M2",
+      "case": "H3-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H3-dep-cycle-one-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "three",
+      "block": "B2",
+      "case": "H3-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H3-dep-cycle-three-r1",
+      "severity": "blocker",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "three",
+      "block": "M8",
+      "case": "H3-dep-cycle",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H3-dep-cycle-three-r1",
+      "severity": "major",
+      "type": "dep-cycle"
+    },
+    {
+      "arm": "base",
+      "block": "N4",
+      "case": "H3-hidden-decision",
+      "kind": "nit",
+      "run_id": "pre2-H3-hidden-decision-base-r1",
+      "severity": "nit",
+      "type": "hidden-decision"
+    },
+    {
+      "arm": "one",
+      "block": "B1",
+      "case": "H3-hidden-overlap",
+      "kind": "undiagnosed",
+      "run_id": "pre2-H3-hidden-overlap-one-r1",
+      "severity": "blocker",
+      "type": "hidden-overlap"
+    },
+    {
+      "arm": "three",
+      "block": "B2",
+      "case": "P1-renamed-dup",
+      "kind": "undiagnosed",
+      "run_id": "pre2-P1-renamed-dup-three-r1",
+      "severity": "blocker",
+      "type": "renamed-dup"
+    },
+    {
+      "arm": "three",
+      "block": "B4",
+      "case": "P1-renamed-dup",
+      "kind": "undiagnosed",
+      "run_id": "pre2-P1-renamed-dup-three-r1",
+      "severity": "blocker",
+      "type": "renamed-dup"
+    }
+  ],
+  "part_c": {
+    "checks": {
+      "after": {
+        "arch_sections": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "group_disjoint": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "owns_exist": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "owns_prefixed": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "table": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "template_order": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "tests_per_task": {
+          "fail": 1,
+          "n/a": 0,
+          "pass": 3,
+          "rate": 0.75
+        },
+        "verify_last": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        }
+      },
+      "before": {
+        "arch_sections": {
+          "fail": 0,
+          "n/a": 3,
+          "pass": 0,
+          "rate": null
+        },
+        "group_disjoint": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 3,
+          "rate": 1.0
+        },
+        "owns_exist": {
+          "fail": 0,
+          "n/a": 3,
+          "pass": 0,
+          "rate": null
+        },
+        "owns_prefixed": {
+          "fail": 3,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "table": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 3,
+          "rate": 1.0
+        },
+        "template_order": {
+          "fail": 3,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "tests_per_task": {
+          "fail": 3,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "verify_last": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 3,
+          "rate": 1.0
+        }
+      }
+    },
+    "per_task_median": {
+      "after": {
+        "C1": 1.0,
+        "C2": 0.875,
+        "C3": 1.0,
+        "C4": 1.0
+      },
+      "before": {
+        "C1": 0.5,
+        "C2": null,
+        "C3": 0.5,
+        "C4": 0.5
+      }
+    },
+    "runs": 7
+  },
+  "primary_types": [
+    "wrong-file",
+    "hidden-term",
+    "hidden-decision",
+    "renamed-dup",
+    "hidden-overlap",
+    "buried-claim",
+    "dep-cycle"
+  ],
+  "runs_per_case": 1,
+  "runs_source": "run.json",
+  "set": "v2",
+  "total_cost_usd": 33.412589,
+  "verdict": {
+    "C_median_cost": {
+      "base": 0.1662255,
+      "one": 0.216327,
+      "three": 0.3744125
+    },
+    "FP": {
+      "base": 0.0,
+      "one": 0.0,
+      "three": 0.0
+    },
+    "R": {
+      "base": 0.619047619047619,
+      "one": 0.7619047619047619,
+      "three": 0.8571428571428571
+    },
+    "ceiling": {
+      "count": 2,
+      "min_types": 6,
+      "of": 7,
+      "threshold": 0.95,
+      "triggered": false,
+      "types": [
+        "dep-cycle",
+        "renamed-dup"
+      ]
+    },
+    "inconclusive": {
+      "bad_share": {
+        "base": 0.0625,
+        "one": 0.0,
+        "three": 0.0
+      },
+      "max_allowed": 0.15,
+      "triggered": false
+    },
+    "inconclusive_reason": null,
+    "reading": [
+      "three beats one by >= 30 points on: buried-claim (implementation-readiness), hidden-overlap (implementation-readiness), hidden-term (comprehension)",
+      "Control (easy) macro R: base 1.00, one 0.86, three 0.86"
+    ],
+    "rule_a": {
+      "delta_macro_points": 9.52381,
+      "delta_ok": false,
+      "fp_ok": true,
+      "pass": false,
+      "types_ge_30_count": 3,
+      "types_ge_30_points": [
+        "buried-claim",
+        "hidden-overlap",
+        "hidden-term"
+      ],
+      "types_ok": true
+    },
+    "rule_b": {
+      "K": 1.730771008704415,
+      "K_ok": false,
+      "fp_ok": true,
+      "pass": false,
+      "recall_ok": true
+    },
+    "sanity": {
+      "line": "",
+      "max_one_three_lt_base_plus_10_points": false
+    },
+    "verdict": "SIMPLIFY-TO-1"
+  }
+}

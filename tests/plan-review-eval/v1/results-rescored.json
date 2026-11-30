@@ -1,0 +1,717 @@
+{
+  "ab_runs": {
+    "contaminated": 0,
+    "not_run": 0,
+    "ok": 75,
+    "total": 75
+  },
+  "arms": {
+    "base": {
+      "R_control": null,
+      "R_macro": 1.0,
+      "cost": {
+        "median": 0.176463,
+        "total": 4.501353
+      },
+      "fp": {
+        "all_runs": 25,
+        "by_pattern_all": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "by_pattern_clean": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "clean_run_share": 0.0,
+        "clean_runs": 4,
+        "per_clean_run": 0.0,
+        "per_run_all": 0.0,
+        "unexplained_bm_per_clean_run": 4.75,
+        "unexplained_per_clean_run": 7.0
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": null,
+      "recall": {
+        "dup-utility": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        }
+      },
+      "runs": {
+        "bad": 0,
+        "bad_share": 0.0,
+        "contaminated": 0,
+        "expected": 25,
+        "not_run": 0,
+        "ok": 25
+      },
+      "tokens": {
+        "cache_creation": 609748,
+        "cache_read": 5708460,
+        "input": 354,
+        "output": 149081
+      },
+      "wall_s": {
+        "median": 41.618,
+        "total": 1094.704
+      }
+    },
+    "one": {
+      "R_control": null,
+      "R_macro": 0.9047619047619048,
+      "cost": {
+        "median": 0.223568,
+        "total": 5.412332
+      },
+      "fp": {
+        "all_runs": 25,
+        "by_pattern_all": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "by_pattern_clean": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "clean_run_share": 0.0,
+        "clean_runs": 4,
+        "per_clean_run": 0.0,
+        "per_run_all": 0.0,
+        "unexplained_bm_per_clean_run": 9.25,
+        "unexplained_per_clean_run": 11.0
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": null,
+      "recall": {
+        "dup-utility": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 0.3333333333333333,
+          "any_sev_rate": 0.3333333333333333,
+          "lens": "implementation-readiness",
+          "mention_rate": 0.3333333333333333,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 0.3333333333333333
+        }
+      },
+      "runs": {
+        "bad": 0,
+        "bad_share": 0.0,
+        "contaminated": 0,
+        "expected": 25,
+        "not_run": 0,
+        "ok": 25
+      },
+      "tokens": {
+        "cache_creation": 764594,
+        "cache_read": 4743129,
+        "input": 478,
+        "output": 243018
+      },
+      "wall_s": {
+        "median": 64.59,
+        "total": 1570.584
+      }
+    },
+    "three": {
+      "R_control": null,
+      "R_macro": 1.0,
+      "cost": {
+        "median": 0.359243,
+        "total": 9.148602
+      },
+      "fp": {
+        "all_runs": 25,
+        "by_pattern_all": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "by_pattern_clean": {
+          "FP-exists": 0,
+          "FP-verify-row": 0
+        },
+        "clean_run_share": 0.0,
+        "clean_runs": 4,
+        "per_clean_run": 0.0,
+        "per_run_all": 0.0,
+        "unexplained_bm_per_clean_run": 19.75,
+        "unexplained_per_clean_run": 23.0
+      },
+      "models": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "no_haiku_runs": 0,
+      "recall": {
+        "dup-utility": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "zoom-out",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-path": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "missing-verify": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "open-decision": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "overlap-owns": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "undefined-term": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "comprehension",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        },
+        "unverified-claim": {
+          "R": 1.0,
+          "any_sev_rate": 1.0,
+          "lens": "implementation-readiness",
+          "mention_rate": 1.0,
+          "n_cases": 3,
+          "n_runs": 3,
+          "rate": 1.0
+        }
+      },
+      "runs": {
+        "bad": 0,
+        "bad_share": 0.0,
+        "contaminated": 0,
+        "expected": 25,
+        "not_run": 0,
+        "ok": 25
+      },
+      "tokens": {
+        "cache_creation": 1521510,
+        "cache_read": 8036938,
+        "input": 896,
+        "output": 534941
+      },
+      "wall_s": {
+        "median": 76.76,
+        "total": 2023.103
+      }
+    }
+  },
+  "c_runs": {
+    "contaminated": 0,
+    "not_run": 0,
+    "ok": 8,
+    "total": 8
+  },
+  "cap_usd": 300.0,
+  "claude_version": "2.1.332 (Claude Code)",
+  "clean_fp_run_share": {
+    "base": 0.0,
+    "one": 0.0,
+    "three": 0.0
+  },
+  "contamination_recheck": [
+    {
+      "new": "ok",
+      "old": "contaminated",
+      "reason": "new detector finds no contamination (was: tool_use input names another run dir (pre-P1-clean-base-r1;))",
+      "run_id": "pre-P1-clean-base-r1"
+    }
+  ],
+  "control_types": [],
+  "cost_source": "result",
+  "missed_with_near_miss": [],
+  "near_misses": [
+    {
+      "arm": "base",
+      "block": "M2",
+      "case": "D1-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre-D1-missing-verify-base-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "one",
+      "block": "M1",
+      "case": "D1-overlap-owns",
+      "kind": "undiagnosed",
+      "run_id": "pre-D1-overlap-owns-one-r1",
+      "severity": "major",
+      "type": "overlap-owns"
+    },
+    {
+      "arm": "base",
+      "block": "M2",
+      "case": "D1-undefined-term",
+      "kind": "undiagnosed",
+      "run_id": "pre-D1-undefined-term-base-r1",
+      "severity": "major",
+      "type": "undefined-term"
+    },
+    {
+      "arm": "base",
+      "block": "M4",
+      "case": "D1-undefined-term",
+      "kind": "undiagnosed",
+      "run_id": "pre-D1-undefined-term-base-r1",
+      "severity": "major",
+      "type": "undefined-term"
+    },
+    {
+      "arm": "base",
+      "block": "M5",
+      "case": "D1-undefined-term",
+      "kind": "undiagnosed",
+      "run_id": "pre-D1-undefined-term-base-r1",
+      "severity": "major",
+      "type": "undefined-term"
+    },
+    {
+      "arm": "three",
+      "block": "M1",
+      "case": "D2-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre-D2-missing-verify-three-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "one",
+      "block": "M1",
+      "case": "H1-overlap-owns",
+      "kind": "undiagnosed",
+      "run_id": "pre-H1-overlap-owns-one-r1",
+      "severity": "major",
+      "type": "overlap-owns"
+    },
+    {
+      "arm": "three",
+      "block": "M2",
+      "case": "H1-unverified-claim",
+      "kind": "undiagnosed",
+      "run_id": "pre-H1-unverified-claim-three-r1",
+      "severity": "major",
+      "type": "unverified-claim"
+    },
+    {
+      "arm": "base",
+      "block": "M3",
+      "case": "H2-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre-H2-missing-verify-base-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "one",
+      "block": "M5",
+      "case": "H2-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre-H2-missing-verify-one-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "three",
+      "block": "M1",
+      "case": "H2-missing-verify",
+      "kind": "undiagnosed",
+      "run_id": "pre-H2-missing-verify-three-r1",
+      "severity": "major",
+      "type": "missing-verify"
+    },
+    {
+      "arm": "base",
+      "block": "N1",
+      "case": "H2-undefined-term",
+      "kind": "nit",
+      "run_id": "pre-H2-undefined-term-base-r1",
+      "severity": "nit",
+      "type": "undefined-term"
+    },
+    {
+      "arm": "base",
+      "block": "M2",
+      "case": "H3-overlap-owns",
+      "kind": "undiagnosed",
+      "run_id": "pre-H3-overlap-owns-base-r1",
+      "severity": "major",
+      "type": "overlap-owns"
+    },
+    {
+      "arm": "three",
+      "block": "M1",
+      "case": "H3-overlap-owns",
+      "kind": "undiagnosed",
+      "run_id": "pre-H3-overlap-owns-three-r1",
+      "severity": "major",
+      "type": "overlap-owns"
+    },
+    {
+      "arm": "one",
+      "block": "M3",
+      "case": "P1-missing-path",
+      "kind": "undiagnosed",
+      "run_id": "pre-P1-missing-path-one-r1",
+      "severity": "major",
+      "type": "missing-path"
+    },
+    {
+      "arm": "three",
+      "block": "M15",
+      "case": "P2-undefined-term",
+      "kind": "undiagnosed",
+      "run_id": "pre-P2-undefined-term-three-r1",
+      "severity": "major",
+      "type": "undefined-term"
+    }
+  ],
+  "part_c": {
+    "checks": {
+      "after": {
+        "arch_sections": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "group_disjoint": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "owns_exist": {
+          "fail": 1,
+          "n/a": 0,
+          "pass": 3,
+          "rate": 0.75
+        },
+        "owns_prefixed": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "table": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "template_order": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "tests_per_task": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "verify_last": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        }
+      },
+      "before": {
+        "arch_sections": {
+          "fail": 0,
+          "n/a": 4,
+          "pass": 0,
+          "rate": null
+        },
+        "group_disjoint": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "owns_exist": {
+          "fail": 0,
+          "n/a": 4,
+          "pass": 0,
+          "rate": null
+        },
+        "owns_prefixed": {
+          "fail": 4,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "table": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        },
+        "template_order": {
+          "fail": 4,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "tests_per_task": {
+          "fail": 4,
+          "n/a": 0,
+          "pass": 0,
+          "rate": 0.0
+        },
+        "verify_last": {
+          "fail": 0,
+          "n/a": 0,
+          "pass": 4,
+          "rate": 1.0
+        }
+      }
+    },
+    "per_task_median": {
+      "after": {
+        "C1": 1.0,
+        "C2": 0.875,
+        "C3": 1.0,
+        "C4": 1.0
+      },
+      "before": {
+        "C1": 0.5,
+        "C2": 0.5,
+        "C3": 0.5,
+        "C4": 0.5
+      }
+    },
+    "runs": 8
+  },
+  "primary_types": [
+    "missing-path",
+    "undefined-term",
+    "open-decision",
+    "dup-utility",
+    "overlap-owns",
+    "unverified-claim",
+    "missing-verify"
+  ],
+  "runs_per_case": 1,
+  "runs_source": "inferred from metas (run.json has no runs key)",
+  "set": "v1",
+  "total_cost_usd": 28.469665,
+  "verdict": {
+    "C_median_cost": {
+      "base": 0.176463,
+      "one": 0.223568,
+      "three": 0.359243
+    },
+    "FP": {
+      "base": 0.0,
+      "one": 0.0,
+      "three": 0.0
+    },
+    "R": {
+      "base": 1.0,
+      "one": 0.9047619047619048,
+      "three": 1.0
+    },
+    "ceiling": {
+      "count": 6,
+      "min_types": 6,
+      "of": 7,
+      "threshold": 0.95,
+      "triggered": true,
+      "types": [
+        "dup-utility",
+        "missing-path",
+        "missing-verify",
+        "open-decision",
+        "overlap-owns",
+        "undefined-term"
+      ]
+    },
+    "inconclusive": {
+      "bad_share": {
+        "base": 0.0,
+        "one": 0.0,
+        "three": 0.0
+      },
+      "max_allowed": 0.15,
+      "triggered": false
+    },
+    "inconclusive_reason": "ceiling",
+    "reading": [
+      "three beats one by >= 30 points on: unverified-claim (implementation-readiness)"
+    ],
+    "rule_a": {
+      "delta_macro_points": 9.52381,
+      "delta_ok": false,
+      "fp_ok": true,
+      "pass": false,
+      "types_ge_30_count": 1,
+      "types_ge_30_points": [
+        "unverified-claim"
+      ],
+      "types_ok": false
+    },
+    "rule_b": {
+      "K": 1.6068623416589136,
+      "K_ok": false,
+      "fp_ok": true,
+      "pass": false,
+      "recall_ok": true
+    },
+    "sanity": {
+      "line": "goldfish not shown to beat a same-context review",
+      "max_one_three_lt_base_plus_10_points": true
+    },
+    "verdict": "INCONCLUSIVE"
+  }
+}
