@@ -5,15 +5,15 @@ description: "Read and write Bitbucket Cloud pull requests (list, details, CI, c
 
 # Bitbucket Cloud
 
-Use only `/home/dobraga/src/dotfiles/skills/bitbucket/bb.py`, always through `uv run`. Do not call the API with `curl`, `python -c` or any other route. If `bb.py` cannot do something, say so and offer to add a command to it.
+Use only `bb.py` from this skill's folder, always through `uv run`. Do not call the API with `curl`, `python -c` or any other route. If `bb.py` cannot do something, say so and offer to add a command to it.
 
 ```sh
-S=/home/dobraga/src/dotfiles/skills/bitbucket/bb.py
+S=bb.py   # relative to this skill's folder; cd there first, or prefix the folder shown when the skill loads
 ```
 
 ## Credentials
 
-`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment or `/home/dobraga/src/dotfiles/.env` (gitignored). Never print, log or commit them, and never ask the user to paste a token. A 401 means bad credentials; 403 means the token lacks scope (writes need `write:pullrequest:bitbucket` and `read:repository:bitbucket`; `prs --mine` also needs `read:user:bitbucket`).
+`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment or the dotfiles repo's `.env` (gitignored). Never print, log or commit them, and never ask the user to paste a token. A 401 means bad credentials; 403 means the token lacks scope (writes need `write:pullrequest:bitbucket` and `read:repository:bitbucket`; `prs --mine` also needs `read:user:bitbucket`).
 
 ## Read commands (run freely)
 
