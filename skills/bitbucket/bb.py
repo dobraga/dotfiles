@@ -8,6 +8,7 @@ Usage:
     uv run bb.py prs [WS/SLUG] [--mine] [--limit N]
     uv run bb.py pr WS/SLUG#ID [--comments N]
     uv run bb.py ci WS/SLUG#ID
+    uv run bb.py ci-log WS/SLUG#ID [--build N] [--tail N]
     uv run bb.py comments WS/SLUG#ID [--limit N]
     uv run bb.py pr-create WS/SLUG --title T --source BRANCH [--dest develop] --body-file f.md [--yes]
     uv run bb.py pr-edit WS/SLUG#ID [--title T] [--body-file f.md] [--yes]
@@ -19,6 +20,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 from typing import Annotated, Self
@@ -36,6 +38,8 @@ from pydantic_settings import (
 
 API = "https://api.bitbucket.org/2.0"
 CI_LABEL = {"SUCCESSFUL": "ok", "INPROGRESS": "run"}
+BUILD_URL = re.compile(r"/pipelines/results/(\d+)")
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 PrRef = Annotated[str, StringConstraints(pattern=r"^[^/#\s]+/[^/#\s]+#\d+$")]
 
 logger = logging.getLogger("bb")
@@ -136,6 +140,16 @@ class Comment(Loose):
     deleted: bool = False
 
 
+class Step(Loose):
+    uuid: str = ""
+    name: str = ""
+    state: dict = Field(default_factory=dict)
+
+    @property
+    def result(self) -> str:
+        return (self.state.get("result") or {}).get("name", self.state.get("name", ""))
+
+
 class Client:
     """Async authenticated client with paging."""
 
@@ -159,6 +173,13 @@ class Client:
         }
         return self._check(resp, (200,), hints)
 
+    async def text(self, url: str) -> str:
+        """Fetch a plain-text body, such as a pipeline step log."""
+        resp = await self._http.get(url, headers={"Accept": "application/octet-stream"})
+        if resp.status_code != 200:
+            self._check(resp, (200,), {403: "token lacks scope", 404: "not found or no access"})
+        return resp.text
+
     async def send(self, method: str, url: str, body: dict) -> dict:
         resp = await self._http.request(method, url, json=body)
         hints = {401: "bad credentials", 403: "token may lack write scope"}
@@ -178,7 +199,11 @@ class Client:
     ) -> dict:
         if resp.status_code in ok:
             return resp.json()
-        msg = resp.json().get("error", {}).get("message", "") if resp.content else ""
+        error = resp.json().get("error", {}) if resp.content else {}
+        msg = error.get("message", "")
+        detail = error.get("detail") or {}
+        if resp.status_code == 403 and detail.get("required"):
+            msg += f" required={detail['required']} granted={detail.get('granted', [])}"
         raise SystemExit(
             f"Bitbucket HTTP {resp.status_code} ({hints.get(resp.status_code, '')}): {msg}"
         )
@@ -291,6 +316,40 @@ class Ci(Command):
     async def run(self, client: Client) -> list[str]:
         repo, pr_id = _split(self.ref)
         return await _ci_lines(client, repo, pr_id)
+
+
+class CiLog(Command):
+    """Log tail of the failed step of a PR's failed pipeline (needs read:pipeline:bitbucket)."""
+
+    ref: CliPositionalArg[PrRef]
+    build: int | None = None
+    tail: int = 40
+
+    async def run(self, client: Client) -> list[str]:
+        repo, pr_id = _split(self.ref)
+        builds = [self.build] if self.build else await _failed_builds(client, repo, pr_id)
+        if not builds:
+            return ["no failed pipeline"]
+        out: list[str] = []
+        for build in builds:
+            out += await self._one(client, repo, build)
+        return out
+
+    async def _one(self, client: Client, repo: str, build: int) -> list[str]:
+        pipelines = await client.values(
+            f"{API}/repositories/{repo}/pipelines/", 100, sort="-created_on"
+        )
+        found = next((p for p in pipelines if p.get("build_number") == build), None)
+        if not found:
+            return [f"pipeline #{build}: not in the latest 100 of {repo}"]
+        base = f"{API}/repositories/{repo}/pipelines/{found['uuid']}"
+        steps = [Step.model_validate(s) for s in await client.values(f"{base}/steps/", 50)]
+        failed = [s for s in steps if s.result == "FAILED"] or steps[-1:]
+        out = [f"pipeline #{build} {(found.get('state') or {}).get('result', {}).get('name', '')}"]
+        for step in failed:
+            log = ANSI.sub("", await client.text(f"{base}/steps/{step.uuid}/log"))
+            out += [f"--- {step.name} ({step.result}), last {self.tail} lines", *log.splitlines()[-self.tail :]]
+        return out
 
 
 class Comments(Command):
@@ -413,6 +472,7 @@ class Bb(BaseSettings, cli_kebab_case=True, cli_prog_name="bb"):
     prs: CliSubCommand[Prs]
     pr: CliSubCommand[Pr]
     ci: CliSubCommand[Ci]
+    ci_log: CliSubCommand[CiLog]
     comments: CliSubCommand[Comments]
     pr_create: CliSubCommand[PrCreate]
     pr_edit: CliSubCommand[PrEdit]
@@ -452,6 +512,16 @@ async def _ci_lines(client: Client, repo: str, pr_id: int) -> list[str]:
             for s in statuses
         ),
     ]
+
+
+async def _failed_builds(client: Client, repo: str, pr_id: int) -> list[int]:
+    builds = []
+    for s in await _statuses(client, repo, pr_id):
+        if s.state.upper() in ("SUCCESSFUL", "INPROGRESS"):
+            continue
+        if m := BUILD_URL.search(s.url):
+            builds.append(int(m.group(1)))
+    return builds
 
 
 def _rollup(statuses: list[Status]) -> str:

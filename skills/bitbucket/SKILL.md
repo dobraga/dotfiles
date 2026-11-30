@@ -13,7 +13,19 @@ S=bb.py   # relative to this skill's folder; cd there first, or prefix the folde
 
 ## Credentials
 
-`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment or the dotfiles repo's `.env` (gitignored). Never print, log or commit them, and never ask the user to paste a token. A 401 means bad credentials; 403 means the token lacks scope (writes need `write:pullrequest:bitbucket` and `read:repository:bitbucket`; `prs --mine` also needs `read:user:bitbucket`).
+`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment, then the dotfiles repo's `.env` (gitignored). The environment wins: a `BB_TOKEN` exported by the shell (`~/.zshrc` sources `~/.env`, a link to that `.env`) is the one used, and it is fixed at shell start, so after changing the file restart the session or unset the variable. Never print, log or commit the values, and never ask the user to paste a token. A 401 means bad credentials. A 403 means the token lacks a scope, and the error text lists `required=[...] granted=[...]`; scopes are fixed when a token is created, so a missing one means a new token.
+
+Scopes the token needs (all end in `:bitbucket`):
+
+| Scope | What it allows | Commands that need it |
+|---|---|---|
+| `read:pullrequest` | View and list PRs, their CI statuses, diffstat and comments | `prs`, `pr`, `ci`, `comments` |
+| `write:pullrequest` | Create and update PRs, comment, reply, approve, merge | `pr-create`, `pr-edit`, `comment`, `reply` |
+| `read:repository` | Read repository data | granted on the working token; not shown to be required by itself |
+| `read:user` | Read the token owner's account | `prs --mine` (also needs `BB_WORKSPACE`) |
+| `read:pipeline` | List pipelines and steps, read step logs | `ci-log` |
+
+Verified on a token with exactly these five: `write:pullrequest` alone created a PR without `write:repository`. Do not add `write:pipeline` (it can trigger and stop pipelines) or `write:repository`.
 
 ## Read commands (run freely)
 
@@ -22,6 +34,7 @@ uv run $S prs WS/SLUG                  # open PRs with CI roll-up (ok / run / FA
 uv run $S prs --mine                   # my open PRs
 uv run $S pr WS/SLUG#ID                # title, reviewers, +/- lines, description, CI, last 5 comments
 uv run $S ci WS/SLUG#ID                # CI checks with URLs
+uv run $S ci-log WS/SLUG#ID [--build N] [--tail 40]   # log tail of the failed step of the failed pipeline
 uv run $S comments WS/SLUG#ID --limit 10   # "#id [re #parent] author @file:line: text"
 ```
 
@@ -46,4 +59,4 @@ Long bodies (PR descriptions): write to a temp `.md` file, pass `--body-file`, a
 
 ## Report back
 
-State the PR key (`workspace/slug#id`) and the CI roll-up. For failures, name the failing check and give its URL. If something could not be verified, say so.
+State the PR key (`workspace/slug#id`) and the CI roll-up. For failures, name the failing check, give its URL, and run `ci-log` to say why it failed. If something could not be verified, say so.
