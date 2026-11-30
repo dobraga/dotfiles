@@ -44,11 +44,12 @@ else
   echo "  [✓] graphify CLI is installed"
 fi
 
-# browser-harness (browser control via CDP)
+# browser-use (browser control via CDP)
 if command -v uv &>/dev/null; then
-  echo "  - Installing browser-harness via uv..."
-  uv tool install --python 3.12 --upgrade --force browser-harness || true
-  browser-harness skill > "${SKILLS_DIR}/browser-harness/SKILL.md" 2>/dev/null || true
+  echo "  - Installing browser-use via uv..."
+  uv tool install --python 3.12 --upgrade --force browser-use || true
+  # drop cloud browsers and the third-party feedback section
+  browser-use skill 2>/dev/null | python3 "${DOTFILES_DIR}/tools/filter_browser_use_skill.py" > "${SKILLS_DIR}/browser-use/SKILL.md" || true
 fi
 
 # Bun runtime (required by claude-mem worker daemon)
