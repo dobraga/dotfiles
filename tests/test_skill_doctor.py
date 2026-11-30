@@ -83,11 +83,17 @@ class DoctorTest(unittest.TestCase):
     def res(self):
         return {c["id"]: c for c in skill_doctor.run(self.home, self.sdir)}
 
+    def test_requires_warns_on_unknown_skill(self):
+        self.good()
+        (self.sdir / "a").mkdir()
+        (self.sdir / "a" / "SKILL.md").write_text("---\nname: a\nrequires: [ghost]\n---\nx\n")
+        self.assertEqual(self.res()["requires"]["status"], "warn")
+
     def test_all_pass(self):
         self.good()
         self.herdr()
         r = self.res()
-        self.assertEqual(len(r), 8)
+        self.assertEqual(len(r), 9)
         for c in r.values():
             self.assertEqual(c["status"], "pass", c)
 

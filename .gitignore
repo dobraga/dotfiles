@@ -13,3 +13,5 @@ skills/.usage.json
 skills/.usage.lock
 skills/.maintenance.log
 skills/.maintenance.json
+skills/*/evals/triggers.jsonl
+skills/.evals.json

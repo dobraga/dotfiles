@@ -8,6 +8,8 @@ case "$f" in
   *) exit 0 ;;
 esac
 out=$("$HOME/.local/bin/revu" "$f" --json 2>&1) || true
+# revu runs from this hook, never via the Skill tool: count the use explicitly
+printf '{"tool_name":"Skill","tool_input":{"skill":"revu"}}' | "$HOME/.claude/hooks/skill_usage.py" record >/dev/null 2>&1 || true
 # revu prints a status line, then a JSON object; keep from the first line starting with "{".
 res=$(printf '%s\n' "$out" | sed -n '/^{/,$p' | jq -c . 2>/dev/null) || res=""
 if [ -z "$res" ]; then

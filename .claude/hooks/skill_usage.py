@@ -87,9 +87,12 @@ def pins(sdir: Path) -> set[str]:
     return names
 
 
-def load(sdir: Path) -> dict:
+AGENT_USAGE = ".agent-usage.json"
+
+
+def load(sdir: Path, fname: str = ".usage.json") -> dict:
     try:
-        data = json.loads((sdir / ".usage.json").read_text())
+        data = json.loads((sdir / fname).read_text())
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -112,14 +115,21 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def update(sdir: Path, fn) -> None:
-    """Locked read-modify-write of .usage.json with atomic replace."""
+def update(sdir: Path, fn, fname: str = ".usage.json") -> None:
+    """Locked read-modify-write of a usage file with atomic replace."""
     with locked(sdir):
-        data = load(sdir)
+        data = load(sdir, fname)
         fn(data)
-        write_atomic(
-            sdir / ".usage.json", json.dumps(data, indent=2, sort_keys=True) + "\n"
-        )
+        write_atomic(sdir / fname, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def extract_agent(payload: dict) -> str | None:
+    """subagent_type of an Agent tool call (None for anything else)."""
+    tool_input = payload.get("tool_input")
+    if payload.get("tool_name") == "Agent" and isinstance(tool_input, dict):
+        name = tool_input.get("subagent_type")
+        return name if isinstance(name, str) else None
+    return None
 
 
 def extract_name(payload: dict) -> str | None:
@@ -218,29 +228,49 @@ def bump_usage(sdir: Path, name: str, conv: str | None = None) -> None:
     update(sdir, bump)
 
 
+def bump_agent(sdir: Path, name: str) -> None:
+    ts = iso(now())
+
+    def bump(data):
+        e = data.setdefault(name, {})
+        e["uses"] = int(e.get("uses", 0)) + 1
+        e["last_used"] = ts
+        e.setdefault("first_seen", ts)
+
+    update(sdir, bump, AGENT_USAGE)
+
+
+def resolve_agy(payload: dict, sdir: Path) -> tuple[str | None, str | None]:
+    """(skill name, conversation id to dedupe on) for an AGY hook payload."""
+    name = agy_read_name(payload, sdir)
+    if not name:
+        return agy_typed_name(payload), None
+    cid = payload.get("conversationId")
+    return name, cid if isinstance(cid, str) and cid else None
+
+
+def record_payload(payload: dict, agy: bool) -> None:
+    sdir = skills_dir()
+    if agy:
+        name, conv = resolve_agy(payload, sdir)
+    else:
+        agent = extract_agent(payload)
+        if agent:
+            if NAME_RE.match(agent):
+                bump_agent(sdir, agent)
+            return
+        name, conv = extract_name(payload), None
+    if name and NAME_RE.match(name) and (sdir / name / "SKILL.md").is_file():
+        bump_usage(sdir, name, conv)
+
+
 def cmd_record(args) -> int:
     agy = bool(getattr(args, "agy", False))
     try:
         payload = json.loads(sys.stdin.read())
-        if not isinstance(payload, dict):
-            return 0
-        agy = agy or is_agy(payload)
-        sdir = skills_dir()
-        conv = None
-        if agy:
-            name = agy_read_name(payload, sdir)
-            if name:
-                cid = payload.get("conversationId")
-                conv = cid if isinstance(cid, str) and cid else None
-            else:
-                name = agy_typed_name(payload)
-        else:
-            name = extract_name(payload)
-        if not name or not NAME_RE.match(name):
-            return 0
-        if not (sdir / name / "SKILL.md").is_file():
-            return 0
-        bump_usage(sdir, name, conv)
+        if isinstance(payload, dict):
+            agy = agy or is_agy(payload)
+            record_payload(payload, agy)
     except Exception:  # noqa: BLE001, S110 - hooks must fail open
         pass
     finally:
@@ -413,9 +443,21 @@ def trash_entries(sdir: Path) -> list[dict]:
     return out
 
 
+def trigger_scores(sdir: Path) -> dict:
+    """Latest trigger-eval scores written by tools/skill_eval.py (.evals.json)."""
+    return load(sdir, ".evals.json")
+
+
+def trigger_text(e: dict | None) -> str:
+    if not e:
+        return "-"
+    return f"p{e.get('precision', 0):.2f}/r{e.get('recall', 0):.2f}@{e.get('commit') or '?'}"
+
+
 def cmd_report(args) -> int:
     sdir = skills_dir()
     rows = classify(sdir)
+    evals = trigger_scores(sdir) if args.evals else None
     if args.json:
         emit(
             {
@@ -433,6 +475,7 @@ def cmd_report(args) -> int:
                         "first_seen": r["first_seen"],
                         "age_days": round(r["age"], 2),
                         "state": r["state"],
+                        **({"trigger": evals.get(r["name"])} if evals is not None else {}),
                     }
                     for r in rows
                 ],
@@ -440,11 +483,13 @@ def cmd_report(args) -> int:
             }
         )
         return 0
-    print(f"{'skill':<24} {'uses':>5}  {'last_used':<21} {'age_d':>6}  state")
+    head = f"{'skill':<24} {'uses':>5}  {'last_used':<21} {'age_d':>6}  state"
+    print(head + (f"{'':3}trigger" if evals is not None else ""))
     for r in rows:
         print(
             f"{r['name']:<24} {r['uses']:>5}  {r['last_used']:<21} "
             f"{r['age']:>6.1f}  {r['state']}"
+            + (f"{'':{9 - len(r['state'])}}{trigger_text(evals.get(r['name']))}" if evals is not None else "")
         )
     stale = [r["name"] for r in rows if r["state"] == "stale"]
     arch = [r["name"] for r in rows if r["state"] == "archive"]
@@ -661,7 +706,9 @@ def main(argv=None) -> int:
     r = sub.add_parser("record")
     r.add_argument("--agy", action="store_true")
     r.set_defaults(fn=cmd_record)
-    add("report", cmd_report)
+    add("report", cmd_report).add_argument(
+        "--evals", action="store_true", help="add trigger-eval scores (.evals.json)"
+    )
     p = add("prune", cmd_prune)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--apply", nargs="*", default=None, metavar="name")

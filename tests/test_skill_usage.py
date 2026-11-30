@@ -73,6 +73,38 @@ class Base(unittest.TestCase):
         self.tasks.write_text(json.dumps({"folders": {folder: list(tasks)}}))
 
 
+class ReportTriggerTests(Base):
+    def test_trigger_score_in_report_json_and_text(self):
+        (self.sdir / ".evals.json").write_text(
+            json.dumps({"alpha": {"precision": 1.0, "recall": 0.5, "cases": 4, "commit": "abc1234"}})
+        )
+        _, data = self.run_json("report", "--evals")
+        rows = {r["name"]: r for r in data["skills"]}
+        self.assertEqual(rows["alpha"]["trigger"]["recall"], 0.5)
+        self.assertIsNone(rows["beta"]["trigger"])
+        _, out = self.run_cmd("report", "--evals")
+        self.assertIn("p1.00/r0.50@abc1234", out)
+        _, plain = self.run_json("report")
+        self.assertNotIn("trigger", plain["skills"][0])
+
+
+class AgentRecordTests(Base):
+    def agent_usage(self):
+        return json.loads((self.sdir / ".agent-usage.json").read_text())
+
+    def test_agent_call_counted_separately(self):
+        self.record({"tool_name": "Agent", "tool_input": {"subagent_type": "qa-roaster"}})
+        self.record({"tool_name": "Agent", "tool_input": {"subagent_type": "qa-roaster"}})
+        self.assertEqual(self.agent_usage()["qa-roaster"]["uses"], 2)
+        self.assertFalse((self.sdir / ".usage.json").exists())
+
+    def test_agent_bad_input_ignored(self):
+        self.record({"tool_name": "Agent", "tool_input": {"subagent_type": "../x"}})
+        self.record({"tool_name": "Agent", "tool_input": {"prompt": "no type"}})
+        self.record({"tool_name": "Agent", "tool_input": "str"})
+        self.assertFalse((self.sdir / ".agent-usage.json").exists())
+
+
 class RecordTests(Base):
     def test_posttooluse_payload(self):
         self.record({"tool_name": "Skill", "tool_input": {"skill": "alpha"}})

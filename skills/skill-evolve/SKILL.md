@@ -1,6 +1,6 @@
 ---
 name: skill-evolve
-description: Review the work just done and decide what should become a new skill, what should be added to an existing skill, and what belongs elsewhere (lessons.md, memory, AGENTS.md). Use at the end of a task, when the user says "turn this into a skill", "update the skill", "what did we learn", or runs /skill-evolve, especially after a skill was used and the user corrected or extended what it produced.
+description: Review the work just done and decide what should become a new skill, what should be added to an existing skill, and what belongs elsewhere (lessons.md, memory, AGENTS.md). Use at the end of a task, when the user says "turn this into a skill", "turn this workflow into a skill", "update the skill", "what did we learn", or corrects/extends what a skill produced and the fix should be folded back into the skill, or runs /skill-evolve, especially after a skill was used and the user corrected or extended what it produced.
 ---
 
 # Skill evolve
@@ -68,7 +68,11 @@ Present the list to the user: for each, the home, the change and the evidence. W
 - For an edit, change only the accepted lines; do not reformat the rest.
 - Do not commit unless asked.
 
-## 5. Check on the next use
+## 5. Check triggers
+
+If you changed a skill's `description`, run `~/src/dotfiles/tools/skill_eval.py <name>` (cases in `skills/<name>/evals/triggers.jsonl`, not committed) and fix the failing cases. `requires:` in the frontmatter declares dependencies on other skills (`mcp:<server>` is not checked); `skill_requires.py` validates them.
+
+## 5b. Check on the next use
 
 Tell the user which rules are new. Remove a rule that did not help; a skill that only grows is wrong.
 
