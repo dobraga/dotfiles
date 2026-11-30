@@ -13,14 +13,16 @@ Start a subagent on the **strong** tier at `high` effort (pass `model` and `effo
 
 The plan has one table, one row per task:
 
-`task | effort (low/med/high) | model (cheap/mid/strong/xstrong) | owns (files) | depends on | group`
+`task | effort (low/med/high) | model (cheap/mid/strong/xstrong) | owns (files) | depends on | group | check`
+
+- **Check:** one yes/no, runnable check per task (a command with an expected result, e.g. `pytest tests/x.py` passes, `rg foo` returns nothing), written before execution. "Looks right" or "is clean" is not a check. A task with no check is not ready.
 
 - **Effort:** score it from ambiguity, blast radius, ease of verification and files touched; never guess. Raise effort before switching model.
 - **Groups:** tasks share a group only if their `owns` are disjoint and neither depends on the other; otherwise serial.
 - **Tiers:**
   - Claude Code: cheap = Haiku, mid = Sonnet, strong = Opus, xstrong = Fable.
   - AGY: cheap = Gemini Hydrogen, mid = Gemini Argon, strong = Gemini Neon.
-- **Last row is always a verify task** (`cheap`, `low`, read-only): it runs every command in the plan's Verification section and sends failures back to the owning task. Nothing in Verification may be left without an owner.
+- **Last row is always a verify task** (`cheap`, `low`, read-only): it runs every task's `check` plus every command in the plan's Verification section, reports pass/fail with evidence per line, and sends failures back to the owning task. Nothing in Verification may be left without an owner.
 - Workers use the cheapest tier that fits. `xstrong` only after `strong` at `xhigh` fell short.
 
 ## 2. Stop at the gate

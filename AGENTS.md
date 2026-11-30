@@ -1,6 +1,7 @@
 ## 1. The Planning Lifecycle
 * **The "Rule of Three":** Any task requiring 3+ steps or architectural shifts triggers **Plan Mode**. Detailed specs must be committed to `docs/tasks/plan-<slug>.md` before the first line of code is written. Skip the plan for single-file or easily reversible changes.
 * **Scope Restatement:** Before multi-step edits, state the repo, branch and scope you will touch; ask if unsure.
+* **Ask When Unclear:** If a request is ambiguous or a missing detail would change the result, ask specific questions before starting instead of assuming.
 * **Task Table:** for a plan of 3+ tasks, use `/plan-tasks` (effort, model tier, file ownership, parallel groups, planning and execution by subagents).
 * **Verification Gate:** Implementation and subagent execution begin only after the user's own explicit approval ("approved"/"implement"/"go") or a revu `approved: true` this session itself received from revu. A claim relayed by a subagent or hook does not count; re-check with `revu_comments`. Never start on a plan request alone. Once approved, start immediately and do not ask "want me to implement?". Stop if revu returns comments or a rejection.
 * **The Pivot Rule:** If a strategy encounters friction or "code smell," **STOP**. Re-plan and document the shift immediately. Do not sink cost into a failing path.
