@@ -13,7 +13,7 @@ S=/home/dobraga/src/dotfiles/skills/bitbucket/bb.py
 
 ## Credentials
 
-`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment or `/home/dobraga/src/dotfiles/.env` (gitignored). Never print, log or commit them, and never ask the user to paste a token. A 401 means bad credentials; 403 means the token lacks scope (writes need `write:pull-request:bitbucket`).
+`bb.py` reads `BB_EMAIL` (Atlassian email, not a username), `BB_TOKEN` and optional `BB_WORKSPACE` (only for `prs --mine`) from the environment or `/home/dobraga/src/dotfiles/.env` (gitignored). Never print, log or commit them, and never ask the user to paste a token. A 401 means bad credentials; 403 means the token lacks scope (writes need `write:pullrequest:bitbucket` and `read:repository:bitbucket`; `prs --mine` also needs `read:user:bitbucket`).
 
 ## Read commands (run freely)
 
