@@ -104,6 +104,55 @@ class AgentRecordTests(Base):
         self.record({"tool_name": "Agent", "tool_input": "str"})
         self.assertFalse((self.sdir / ".agent-usage.json").exists())
 
+    def test_agent_routes_counted(self):
+        self.record(
+            {
+                "tool_name": "Agent",
+                "tool_input": {
+                    "subagent_type": "Explore",
+                    "model": "haiku",
+                    "effort": "low",
+                },
+            }
+        )
+        self.record({"tool_name": "Agent", "tool_input": {"subagent_type": "Explore"}})
+        e = self.agent_usage()["Explore"]
+        self.assertEqual(e["routes"], {"haiku/low": 1, "inherit/inherit": 1})
+        self.assertEqual(e["uses"], 2)
+
+    def test_agent_routes_bad_value(self):
+        self.record(
+            {
+                "tool_name": "Agent",
+                "tool_input": {"subagent_type": "Explore", "model": "../x"},
+            }
+        )
+        self.record(
+            {
+                "tool_name": "Agent",
+                "tool_input": {"subagent_type": "Explore", "model": "", "effort": 5},
+            }
+        )
+        e = self.agent_usage()["Explore"]
+        self.assertEqual(e["routes"], {"other/inherit": 1, "inherit/other": 1})
+        self.assertEqual(e["uses"], 2)
+
+    def test_agent_routes_legacy_entry(self):
+        (self.sdir / ".agent-usage.json").write_text(
+            json.dumps(
+                {"Explore": {"uses": 4, "last_used": ago(1), "first_seen": ago(9)}}
+            )
+        )
+        self.record(
+            {
+                "tool_name": "Agent",
+                "tool_input": {"subagent_type": "Explore", "model": "sonnet"},
+            }
+        )
+        e = self.agent_usage()["Explore"]
+        self.assertEqual(e["routes"], {"sonnet/inherit": 1})
+        self.assertEqual(e["uses"], 5)
+
 
 class RecordTests(Base):
     def test_posttooluse_payload(self):

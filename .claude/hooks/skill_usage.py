@@ -228,14 +228,31 @@ def bump_usage(sdir: Path, name: str, conv: str | None = None) -> None:
     update(sdir, bump)
 
 
-def bump_agent(sdir: Path, name: str) -> None:
+def route_part(value: object) -> str:
+    """One half of a routes key: absent/empty is inherit, bad values are other."""
+    if value is None or value == "":
+        return "inherit"
+    if isinstance(value, str) and NAME_RE.match(value):
+        return value
+    return "other"
+
+
+def bump_agent(sdir: Path, name: str, tool_input: dict | None = None) -> None:
     ts = iso(now())
+    tool_input = tool_input or {}
+    route = (
+        f"{route_part(tool_input.get('model'))}/{route_part(tool_input.get('effort'))}"
+    )
 
     def bump(data):
         e = data.setdefault(name, {})
         e["uses"] = int(e.get("uses", 0)) + 1
         e["last_used"] = ts
         e.setdefault("first_seen", ts)
+        routes = e.get("routes")
+        routes = routes if isinstance(routes, dict) else {}
+        routes[route] = int(routes.get(route, 0)) + 1
+        e["routes"] = routes
 
     update(sdir, bump, AGENT_USAGE)
 
@@ -257,7 +274,7 @@ def record_payload(payload: dict, agy: bool) -> None:
         agent = extract_agent(payload)
         if agent:
             if NAME_RE.match(agent):
-                bump_agent(sdir, agent)
+                bump_agent(sdir, agent, payload["tool_input"])
             return
         name, conv = extract_name(payload), None
     if name and NAME_RE.match(name) and (sdir / name / "SKILL.md").is_file():
