@@ -3,7 +3,9 @@ name: plan-tasks
 description: >-
   Plan and run a multi-task job with a Task Table (effort, model tier, file ownership, parallel groups) and
   subagents per task. TRIGGER when the user asks to plan something that takes 3+ steps ("let's plan it", "plan this"),
-  when writing docs/tasks/plan-<slug>.md, or when executing an approved plan with subagents.
+  when writing docs/tasks/plan-<slug>.md, or when executing an approved plan with subagents. Invoke this skill
+  first, before any search or file lookup, even when the user links a repo or research is still to do (the planner
+  subagent does the research).
 ---
 
 # Plan with a Task Table, run with subagents
