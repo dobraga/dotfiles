@@ -160,8 +160,9 @@ def _atomic_write(path: Path, data: dict) -> None:
 
 
 def state_file(session_id: str) -> Path:
-    base = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    d = Path(base) / f"claude-skill-nudge-{os.getuid()}"
+    base = os.environ.get("XDG_RUNTIME_DIR") or ("/tmp" if os.name == "posix" else tempfile.gettempdir())
+    uid = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")  # no getuid on Windows
+    d = Path(base) / f"claude-skill-nudge-{uid}"
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{_safe(session_id)}.json"
 

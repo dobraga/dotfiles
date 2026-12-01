@@ -23,7 +23,6 @@ schedule are "scheduled" and never archived.
 """
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -105,8 +104,21 @@ def locked(sdir: Path):
     flock is not reentrant across descriptors: never nest locked() calls.
     """
     with open(sdir / ".usage.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
+        if sys.platform == "win32":
+            import msvcrt  # no fcntl on Windows: lock the first byte instead
+
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)  # retries ~10s, then OSError
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
 
 def write_atomic(path: Path, text: str) -> None:

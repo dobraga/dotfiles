@@ -1,0 +1,9 @@
+# Windows-only git settings, included after ../.gitconfig by the ~/.gitconfig that install.ps1 writes.
+[core]
+	# .gitattributes owns line endings; never let git rewrite LF hooks to CRLF
+	autocrlf = false
+	longpaths = true
+	# real symlinks need Developer Mode (Settings > System > For developers)
+	symlinks = true
+[credential]
+	helper = manager

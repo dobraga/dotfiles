@@ -1,0 +1,13 @@
+# Keep LF everywhere: bash/python hooks break with CRLF ("$'\r': command not found", bad shebangs)
+# when the repo is checked out by Git for Windows (core.autocrlf=true by default).
+* text=auto eol=lf
+
+# Windows-only scripts are fine either way; CRLF keeps Notepad and Windows PowerShell 5.1 happy.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ttf binary
+*.zip binary

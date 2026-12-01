@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -12,6 +13,26 @@ from logging.handlers import TimedRotatingFileHandler
 HERDR_ENV_VARS = ("HC_TERMINAL_ID", "HERDR_CHAT_HOST", "HERDR_PANE_ID")
 AGY_PAYLOAD_KEYS = ("conversationId", "toolCall", "hookEventName", "workspacePaths")
 AGY_NORMAL_STOP_REASONS = ("", "NO_TOOL_CALL", "model_stop")
+
+
+def windows_toast_command(title: str, message: str) -> list[str]:
+    """Build a powershell.exe call that shows a native toast (WinRT, no extra modules)."""
+
+    def ps_quote(s: str) -> str:
+        return "'" + s.replace("'", "''") + "'"
+
+    # PowerShell's own AppUserModelID: always registered, so the toast shows without setup.
+    app_id = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
+    script = (
+        "$m=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];"
+        "$t=$m::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+        "$x=$t.GetElementsByTagName('text');"
+        f"[void]$x.Item(0).AppendChild($t.CreateTextNode({ps_quote(title)}));"
+        f"[void]$x.Item(1).AppendChild($t.CreateTextNode({ps_quote(message)}));"
+        f"$m::CreateToastNotifier({ps_quote(app_id)}).Show([Windows.UI.Notifications.ToastNotification]::new($t))"
+    )
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
 
 
 def is_running_in_herdr(env: Mapping[str, str] | None = None) -> bool:
@@ -76,22 +97,26 @@ class ClaudeNotify:
     def send_notification(
         self, title: str, message: str, *, app_name: str = "Claude"
     ) -> None:
-        """Sends a desktop notification: osascript on macOS, notify-send on Linux."""
+        """Sends a desktop notification: osascript on macOS, a toast on Windows, notify-send on Linux."""
         if should_suppress_for_herdr():
             self.logger.info("Suppressed desktop notification (handled by Herdr)")
             return
 
+        kwargs: dict[str, int] = {}
         if sys.platform == "darwin":
             script = (
                 f"display notification {json.dumps(message, ensure_ascii=False)} "
                 f"with title {json.dumps(title, ensure_ascii=False)}"
             )
             command = ["osascript", "-e", script]
+        elif sys.platform == "win32":
+            command = windows_toast_command(title, message)
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         else:
             command = ["notify-send", "--app-name", app_name, title, message]
 
         try:
-            subprocess.run(command, check=False)
+            subprocess.run(command, check=False, **kwargs)
             self.logger.info(f"Notified: {title} -> {message}")
         except FileNotFoundError:
             self.logger.warning(f"{command[0]} not found.")
