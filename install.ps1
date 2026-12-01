@@ -292,11 +292,16 @@ if (-not ($bashExe -and (Test-Path $bashExe))) {
 }
 $homeP   = ConvertTo-Posix $HOME
 $repoP   = ConvertTo-Posix $Dotfiles
+# Absolute interpreter path: a Claude Code started with an older PATH would otherwise hit the
+# WindowsApps "python" Store stub. ~/.local/bin has no spaces, so it parses in bash and PowerShell.
+$pyExe = Join-Path $LocalBin 'python.exe'
+if (-not (Test-Path $pyExe)) { $pyExe = (Get-Command python -CommandType Application -ErrorAction Ignore | Where-Object Source -notmatch 'WindowsApps' | Select-Object -First 1).Source }
+$py = if ($pyExe) { ConvertTo-Posix $pyExe } else { Write-Note 'No real python found: Python hooks will fail'; 'python' }
 function Convert-HookCommand([string]$c) {
-  $c = $c -replace '~/\.claude/hooks/(\S+\.py)', "python `"$homeP/.claude/hooks/`$1`""
+  $c = $c -replace '~/\.claude/hooks/(\S+\.py)', "$py `"$homeP/.claude/hooks/`$1`""
   $c = $c -replace '~/\.claude/hooks/(\S+\.sh)', "bash `"$homeP/.claude/hooks/`$1`""
   $c = $c -replace '\$HOME/\.local/bin/revu', "bash `"$repoP/tools/revu/bin/revu`""
-  $c -replace '\bpython3 -c\b', 'python -c'
+  $c -replace '\bpython3 -c\b', "$py -c"
 }
 
 $settings = Get-Content "$Dotfiles\.claude\settings.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -305,7 +310,7 @@ foreach ($event in @($settings.hooks.Keys)) {
     foreach ($h in $group.hooks) { if ($h.command) { $h.command = Convert-HookCommand $h.command } }
   }
 }
-$settings.statusLine.command = "python `"$repoP/.claude/statusline.py`""
+$settings.statusLine.command = "$py `"$repoP/.claude/statusline.py`""
 $settings.env.PYTHONUTF8 = '1'                                   # hooks/statusline print non-ASCII
 $settings.env.CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT = '1'          # fullscreen TUI under ConPTY
 if ($bashExe -and (Test-Path $bashExe)) { $settings.env.CLAUDE_CODE_GIT_BASH_PATH = $bashExe }
