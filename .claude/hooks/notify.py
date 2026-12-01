@@ -202,6 +202,7 @@ def main() -> None:
 
     event_type = positional[0]
     notifier = ClaudeNotify()
+    raw_input = ""
 
     try:
         raw_input = sys.stdin.read().strip()
@@ -220,7 +221,9 @@ def main() -> None:
             print(json.dumps(result))
 
     except (OSError, ValueError, TypeError) as e:
-        notifier.logger.error(f"Error: {e}")
+        notifier.logger.error(
+            f"Error: {e} (event={event_type} agy={is_agy_flag} input={raw_input[:200]!r})"
+        )
         if is_agy_flag:
             print(json.dumps(_agy_fallback(event_type)))
 
