@@ -55,7 +55,9 @@ irm https://raw.githubusercontent.com/dobraga/dotfiles/master/bootstrap.ps1 | ie
 | `~/.claude/settings.json` symlink | **generated** from `.claude/settings.json` (hooks run via Git Bash with explicit `python`/`bash`); re-run `install.ps1` after editing it |
 | `~/.gitconfig` symlink | `~/.gitconfig` `[include]`s `.gitconfig` + `windows/gitconfig` |
 
-Not ported: herdr, kitty, karabiner, NVIDIA, Antigravity hooks (skills/rules are shared), rtk.
+Herdr: the app (official Windows installer), config files symlinked (needs Developer Mode, else copied), `herdr-mods` junctioned into `~/.config/herdr-app/mods`, and `herdr-chat` (experimental on Windows). The `herdr-tasks` login service is Linux/macOS-only: run `herdr-tasks daemon` by hand.
+
+Not ported: kitty, karabiner, NVIDIA, Antigravity hooks (skills/rules are shared), rtk.
 
 ### 3. Local environment secrets
 
