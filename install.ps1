@@ -297,10 +297,18 @@ $repoP   = ConvertTo-Posix $Dotfiles
 $pyExe = Join-Path $LocalBin 'python.exe'
 if (-not (Test-Path $pyExe)) { $pyExe = (Get-Command python -CommandType Application -ErrorAction Ignore | Where-Object Source -notmatch 'WindowsApps' | Select-Object -First 1).Source }
 $py = if ($pyExe) { ConvertTo-Posix $pyExe } else { Write-Note 'No real python found: Python hooks will fail'; 'python' }
+# Git's bash by absolute path: plain `bash` is WSL's System32\bash.exe (Git puts only Git\cmd on
+# PATH), which can't open C:/ paths. The 8.3 short path has no spaces, so it runs from Git Bash or
+# PowerShell alike (Claude Code falls back to PowerShell when it started without Git Bash).
+$sh = 'bash'
+if ($bashExe -and (Test-Path $bashExe)) {
+  $short = (& cmd /c "for %I in (`"$bashExe`") do @echo %~sI").Trim()
+  $sh = if ($short -and $short -notmatch ' ') { ConvertTo-Posix $short } else { ConvertTo-Posix $bashExe }
+}
 function Convert-HookCommand([string]$c) {
   $c = $c -replace '~/\.claude/hooks/(\S+\.py)', "$py `"$homeP/.claude/hooks/`$1`""
-  $c = $c -replace '~/\.claude/hooks/(\S+\.sh)', "bash `"$homeP/.claude/hooks/`$1`""
-  $c = $c -replace '\$HOME/\.local/bin/revu', "bash `"$repoP/tools/revu/bin/revu`""
+  $c = $c -replace '~/\.claude/hooks/(\S+\.sh)', "$sh `"$homeP/.claude/hooks/`$1`""
+  $c = $c -replace '\$HOME/\.local/bin/revu', "$sh `"$repoP/tools/revu/bin/revu`""
   $c -replace '\bpython3 -c\b', "$py -c"
 }
 
