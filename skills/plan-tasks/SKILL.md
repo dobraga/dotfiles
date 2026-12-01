@@ -53,5 +53,8 @@ Escalate a task (effort first, then tier) only when its check fails.
 
 Do not report "done" while the verify task or any checklist item is open: either run it, or say exactly which items were not run and why.
 
-## 5. Feedback
+## 5. Close the plan
+After the verify task passes, a `cheap`, `low` subagent updates the plan file (the main session never edits `docs/tasks/plan-*.md`; the revu hook would open on it). Give it the plan path, the commit range and the verification counts. It sets the Status line (implemented, commit range, what is verified, what is NOT tested live), ticks the Todo boxes of finished tasks (leaves live-check boxes for the person), notes any open question as decided or still open, and adds an `## As built (deviations)` section when the build differs from the plan (added exports or fields, changed contracts, follow-ups the user asked for, tags still `[UNVERIFIED]`). It changes nothing else and does not move the file to `archive/`; that happens in the PR once the live checks pass. The orchestrating session commits the result.
+
+## 6. Feedback
 Log any row whose effort was wrong in `docs/tasks/lessons.md`.
