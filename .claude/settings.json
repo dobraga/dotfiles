@@ -42,16 +42,7 @@
     "defaultMode": "auto",
     "blockReadsOutsideWorkingDirectories": false
   },
-  "autoMode": {
-    "allow": [
-      "$defaults",
-      "Launching a subagent that implements one task of an already approved docs/tasks/plan-*.md is authorized: it may edit only the files that task owns, run the project's tests (e.g. bun test), and must not commit or push."
-    ],
-    "environment": [
-      "$defaults",
-      "The user runs a plan-then-execute workflow: a planner subagent writes docs/tasks/plan-<slug>.md, the user approves it in revu, then one subagent per task executes it."
-    ]
-  },
+  "model": "opusplan",
   "hooks": {
     "PreToolUse": [
       {
@@ -250,10 +241,36 @@
   "effortLevel": "low",
   "modelSettings": {
     "claude-sonnet-5-5": {
-      "effortLevel": "medium"
+      "effortLevel": "medium",
+      "autoCompactWindow": "auto"
     },
     "claude-opus-5-5": {
-      "effortLevel": "high"
+      "effortLevel": "high",
+      "autoCompactWindow": "auto"
+    },
+    "claude-fable-5-2": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-haiku-5-5": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-fable-5-1": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-sonnet-5": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-opus-5": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-fable-5": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-opus-4-8": {
+      "autoCompactWindow": "auto"
+    },
+    "claude-opus-4-7": {
+      "autoCompactWindow": "auto"
     }
   },
   "autoCompactWindow": 700000,
@@ -263,5 +280,14 @@
   "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
-  "model": "opusplan"
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Launching a subagent that implements one task of an already approved docs/tasks/plan-*.md is authorized: it may edit only the files that task owns, run the project's tests (e.g. bun test), and must not commit or push."
+    ],
+    "environment": [
+      "$defaults",
+      "The user runs a plan-then-execute workflow: a planner subagent writes docs/tasks/plan-<slug>.md, the user approves it in revu, then one subagent per task executes it."
+    ]
+  }
 }
