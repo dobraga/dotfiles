@@ -6,7 +6,7 @@
 
 .EXAMPLE
   pwsh -File install.ps1                  # everything
-  pwsh -File install.ps1 -SkipPackages    # only links/config
+  pwsh -File install.ps1 -SkipPackages    # skips Install-Packages (only links/config)
 #>
 [CmdletBinding()]
 param(
@@ -98,13 +98,25 @@ function Set-ManagedFile([string]$Path, [string]$Content) {
   Write-Info "Wrote $Path"
 }
 
-Write-Host "=== Dotfiles setup (native Windows) ===" -ForegroundColor Green
-Write-Host "Dotfiles directory: $Dotfiles"
+# Git Bash path (runs Claude Code hooks and the herdr-chat installer), or $null when Git is missing.
+function Get-GitBash {
+  $gitExe = (Get-Command git -ErrorAction Ignore).Source
+  if ($gitExe) { Join-Path (Split-Path (Split-Path $gitExe)) 'bin\bash.exe' }
+}
+
+# Script-level paths shared by Install-Packages and Set-Dotfiles (a variable set in a function is local to it).
+$HerdrSrc  = Join-Path $Dotfiles 'herdr-app'
+$HerdrHome = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME '.config\herdr-app' }
+$HerdrBak  = Join-Path $HerdrHome '.backups'
+$herdrExe  = Join-Path $env:LOCALAPPDATA 'Programs\herdr-app\herdr-app.exe'
+$modsDir = Join-Path $HOME 'src\herdr-mods'
+$chatDir = Join-Path $HOME 'src\herdr-chat'
+$tasksCli = Join-Path $modsDir 'tools\tasks'
 
 # ------------------------------------------------------------------------------------------------
-# 1. Packages (winget). Mirrors install_packages.sh; kitty/herdr/karabiner/nvidia are Linux/macOS-only.
+# Install-Packages: everything that downloads or installs software.
 # ------------------------------------------------------------------------------------------------
-if (-not $SkipPackages) {
+function Install-Packages {
   Write-Step 'Installing packages with winget...'
   $packages = [ordered]@{
     'Git.Git'                 = 'git'       # also provides Git Bash, which runs Claude Code hooks
@@ -138,304 +150,318 @@ if (-not $SkipPackages) {
       if (-not (Test-Cmd $tool.cmd)) { uv tool install $tool.pkg; if ($LASTEXITCODE) { Write-Note "uv tool install $($tool.pkg) failed" } }
     }
   }
-}
-Update-SessionPath
 
-# ~/.local/bin must win over WindowsApps, whose python/python3 "App execution alias" stubs only
-# open the Microsoft Store. Edit the raw registry value so %VAR% entries stay unexpanded.
-Write-Step 'Putting ~/.local/bin first on the user PATH...'
-$envKey  = Get-Item 'HKCU:\Environment'
-$rawPath = $envKey.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-$entries = @($rawPath -split ';' | Where-Object {
-  $_ -and ([Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ne $LocalBin)
-})
-$newPath = (@('%USERPROFILE%\.local\bin') + $entries) -join ';'
-# Git's Unix tools (sh, mkdir, find, awk, readlink...) for Herdr mods that exec them. Appended last
-# so Windows' own commands keep precedence (note: System32\find.exe still shadows Unix find).
-$gitCmd = (Get-Command git -ErrorAction Ignore).Source
-if ($gitCmd) {
-  $gitUsrBin = Join-Path (Split-Path (Split-Path $gitCmd)) 'usr\bin'
-  $listed = $entries | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ieq $gitUsrBin }
-  if ((Test-Path $gitUsrBin) -and -not $listed) { $newPath = "$newPath;$gitUsrBin" }
-}
-if ($newPath -ne $rawPath) {
-  New-Item -ItemType Directory -Force -Path $LocalBin | Out-Null
-  Set-ItemProperty -Path 'HKCU:\Environment' -Name Path -Value $newPath -Type ExpandString
-  [Environment]::SetEnvironmentVariable('DOTFILES_PATH_REFRESH', '1', 'User')   # broadcasts WM_SETTINGCHANGE
-  [Environment]::SetEnvironmentVariable('DOTFILES_PATH_REFRESH', $null, 'User')
-  Write-Info 'User PATH updated (new terminals pick it up)'
-} else {
-  Write-Info 'User PATH already OK'
-}
-
-# ------------------------------------------------------------------------------------------------
-# 2. Font + Windows Terminal (replaces kitty: FiraCode Nerd Font + Alucard theme)
-# ------------------------------------------------------------------------------------------------
-if (-not $SkipFont) {
-  Write-Step 'Installing FiraCode Nerd Font (per user, no admin)...'
-  $fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
-  if (Get-ChildItem $fontDir -Filter 'FiraCodeNerdFont*.ttf' -ErrorAction Ignore) {
-    Write-Info 'Already installed'
-  } else {
-    $zip = Join-Path $env:TEMP "FiraCode-$Stamp.zip"
-    $tmp = Join-Path $env:TEMP "FiraCode-$Stamp"
-    Invoke-WebRequest 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/FiraCode.zip' -OutFile $zip
-    Expand-Archive $zip $tmp
-    New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
-    $reg = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
-    foreach ($f in Get-ChildItem $tmp -Filter '*.ttf') {
-      $dest = Join-Path $fontDir $f.Name
-      Copy-Item $f.FullName $dest -Force
-      New-ItemProperty -Path $reg -Name "$($f.BaseName) (TrueType)" -Value $dest -PropertyType String -Force | Out-Null
-    }
-    Remove-Item $zip, $tmp -Recurse -Force
-    Write-Info 'Installed'
-  }
-}
-
-if (-not $SkipTerminal) {
-  Write-Step 'Configuring Windows Terminal (font, Alucard scheme, PowerShell 7 default)...'
-  $wtSettings = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
-  if (-not (Test-Path $wtSettings)) {
-    Write-Note 'Windows Terminal settings.json not found (open Windows Terminal once, then re-run)'
-  } else {
-    $wt = Get-Content $wtSettings -Raw | ConvertFrom-Json -AsHashtable
-    # Same palette as kitty/alucard.conf
-    $alucard = [ordered]@{
-      name = 'Alucard'; background = '#222330'; foreground = '#CEF3FF'; cursorColor = '#FFFFFF'
-      selectionBackground = '#44475A'
-      black = '#000000'; red = '#FF5555'; green = '#FA0074'; yellow = '#7F0A1F'
-      blue = '#3282FF'; purple = '#1B3CFF'; cyan = '#0037FC'; white = '#BBBBBB'
-      brightBlack = '#545454'; brightRed = '#FF5454'; brightGreen = '#50FA7B'; brightYellow = '#F0FA8B'
-      brightBlue = '#1200F8'; brightPurple = '#FF78C5'; brightCyan = '#8AE9FC'; brightWhite = '#FFFFFF'
-    }
-    $wt.schemes = @(@($wt.schemes) | Where-Object { $_ -and $_.name -ne 'Alucard' }) + $alucard
-    if (-not $wt.profiles.defaults) { $wt.profiles.defaults = [ordered]@{} }
-    $wt.profiles.defaults.font        = [ordered]@{ face = 'FiraCode Nerd Font Mono'; size = 12 }
-    $wt.profiles.defaults.colorScheme = 'Alucard'
-    $wt.profiles.defaults.bellStyle   = 'none'
-    $pwshProfile = '{574e775e-4f2a-5b96-ac1e-a2962a402336}'        # WT's built-in PowerShell 7 profile
-    if ($wt.profiles.list | Where-Object { $_.guid -eq $pwshProfile }) {
-      $wt.defaultProfile = $pwshProfile
+  if (-not $SkipFont) {
+    Write-Step 'Installing FiraCode Nerd Font (per user, no admin)...'
+    $fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+    if (Get-ChildItem $fontDir -Filter 'FiraCodeNerdFont*.ttf' -ErrorAction Ignore) {
+      Write-Info 'Already installed'
     } else {
-      Write-Note 'PowerShell 7 profile not in Windows Terminal yet: open WT once and re-run to make it default'
+      $zip = Join-Path $env:TEMP "FiraCode-$Stamp.zip"
+      $tmp = Join-Path $env:TEMP "FiraCode-$Stamp"
+      Invoke-WebRequest 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/FiraCode.zip' -OutFile $zip
+      Expand-Archive $zip $tmp
+      New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+      $reg = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+      foreach ($f in Get-ChildItem $tmp -Filter '*.ttf') {
+        $dest = Join-Path $fontDir $f.Name
+        Copy-Item $f.FullName $dest -Force
+        New-ItemProperty -Path $reg -Name "$($f.BaseName) (TrueType)" -Value $dest -PropertyType String -Force | Out-Null
+      }
+      Remove-Item $zip, $tmp -Recurse -Force
+      Write-Info 'Installed'
     }
-    $wt.copyOnSelect = $true                                        # kitty: copy_on_select clipboard
-    $new = $wt | ConvertTo-Json -Depth 32
-    if ($new -ne (Get-Content $wtSettings -Raw)) {
-      Copy-Item $wtSettings "$wtSettings.bak.$Stamp"
-      Set-Content $wtSettings $new -Encoding utf8
-      Write-Info "Updated (backup: settings.json.bak.$Stamp)"
+  }
+
+  # Herdr app (per user).
+  if (-not (Test-Path $herdrExe) -and -not (Test-Cmd herdr-app)) {
+    Write-Info 'Installing Herdr (per user)...'
+    Invoke-RestMethod 'https://releases.herdr.dev/app/install.ps1' | Invoke-Expression
+    Update-SessionPath
+  }
+
+  # claude-mem plugin (needs the Claude CLI).
+  if (Test-Cmd claude) {
+    Write-Info 'Registering claude-mem plugin...'
+    claude plugin marketplace add thedotmack/claude-mem 2>$null | Out-Null
+    claude plugin install claude-mem@thedotmack 2>$null | Out-Null
+    $global:LASTEXITCODE = 0
+  } else {
+    Write-Note 'Claude CLI not found: claude-mem plugin not registered'
+  }
+
+  # herdr-mods: its own repo, cloned here and junctioned by Set-Dotfiles.
+  if (-not (Test-Path "$modsDir\.git")) {
+    git clone -c core.autocrlf=false https://github.com/dobraga/herdr-mods.git $modsDir
+  }
+
+  # herdr-tasks CLI (Tasks panel). Its login service is systemd/launchd only: on Windows run
+  # `herdr-tasks daemon` yourself (or from Task Scheduler) until upstream supports it.
+  if (Test-Path "$tasksCli\src\cli.ts") {
+    New-FileLink "$tasksCli\bin\herdr-tasks" (Join-Path $LocalBin 'herdr-tasks') $null      # Git Bash
+    Set-ManagedFile (Join-Path $LocalBin 'herdr-tasks.cmd') "@rem $Marker`r`n@bun `"$tasksCli\src\cli.ts`" %*`r`n"
+    Write-Note 'herdr-tasks scheduler service is Linux/macOS-only: run `herdr-tasks daemon` to use scheduled tasks'
+  }
+
+  # herdr-chat fork: native chat tab for claude/agy/codex (its installer handles Git Bash on Windows).
+  $bashExe = Get-GitBash
+  if ((Test-Cmd node) -and $bashExe -and (Test-Path $bashExe) -and ((Test-Path $herdrExe) -or (Test-Cmd herdr-app))) {
+    if (-not (Test-Path "$chatDir\.git")) {
+      git clone -c core.autocrlf=false https://github.com/dobraga/herdr-chat.git $chatDir
     }
+    & $bashExe "$(ConvertTo-Posix $chatDir)/install.sh" --only-chat --no-subagents
+    if ($LASTEXITCODE) { Write-Note "herdr-chat install exited $LASTEXITCODE" }
+  } else {
+    Write-Note 'herdr-chat skipped: needs node, Git Bash and Herdr'
   }
 }
 
 # ------------------------------------------------------------------------------------------------
-# 3. Shell: PowerShell profiles (both pwsh 7 and Windows PowerShell 5.1) -> windows/profile.ps1
-#    Documents may live in OneDrive, so use a stub that dot-sources the repo instead of a link.
+# Set-Dotfiles: links and generated config only (no downloads). Safe to re-run after `git pull`.
 # ------------------------------------------------------------------------------------------------
-Write-Step 'Linking PowerShell profiles...'
-$docs = [Environment]::GetFolderPath('MyDocuments')
-$stub = "# $Marker. Machine-local tweaks: ~/.profile.local.ps1`r`n. `"$Dotfiles\windows\profile.ps1`"`r`n"
-foreach ($p in "$docs\PowerShell\Microsoft.PowerShell_profile.ps1", "$docs\WindowsPowerShell\Microsoft.PowerShell_profile.ps1") {
-  Set-ManagedFile $p $stub
-}
-# Windows PowerShell 5.1 defaults to Restricted on client SKUs, which would skip the profile.
-$ps51Policy = & powershell.exe -NoProfile -Command 'Get-ExecutionPolicy -Scope CurrentUser'
-if ($ps51Policy -in 'Undefined', 'Restricted') {
-  & powershell.exe -NoProfile -Command 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force'
-  Write-Info 'Windows PowerShell 5.1: CurrentUser execution policy -> RemoteSigned'
-}
+function Set-Dotfiles {
+  # ~/.local/bin must win over WindowsApps, whose python/python3 "App execution alias" stubs only
+  # open the Microsoft Store. Edit the raw registry value so %VAR% entries stay unexpanded.
+  Write-Step 'Putting ~/.local/bin first on the user PATH...'
+  $envKey  = Get-Item 'HKCU:\Environment'
+  $rawPath = $envKey.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+  $entries = @($rawPath -split ';' | Where-Object {
+    $_ -and ([Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ne $LocalBin)
+  })
+  $newPath = (@('%USERPROFILE%\.local\bin') + $entries) -join ';'
+  # Git's Unix tools (sh, mkdir, find, awk, readlink...) for Herdr mods that exec them. Appended last
+  # so Windows' own commands keep precedence (note: System32\find.exe still shadows Unix find).
+  $gitCmd = (Get-Command git -ErrorAction Ignore).Source
+  if ($gitCmd) {
+    $gitUsrBin = Join-Path (Split-Path (Split-Path $gitCmd)) 'usr\bin'
+    $listed = $entries | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ieq $gitUsrBin }
+    if ((Test-Path $gitUsrBin) -and -not $listed) { $newPath = "$newPath;$gitUsrBin" }
+  }
+  if ($newPath -ne $rawPath) {
+    New-Item -ItemType Directory -Force -Path $LocalBin | Out-Null
+    Set-ItemProperty -Path 'HKCU:\Environment' -Name Path -Value $newPath -Type ExpandString
+    [Environment]::SetEnvironmentVariable('DOTFILES_PATH_REFRESH', '1', 'User')   # broadcasts WM_SETTINGCHANGE
+    [Environment]::SetEnvironmentVariable('DOTFILES_PATH_REFRESH', $null, 'User')
+    Write-Info 'User PATH updated (new terminals pick it up)'
+  } else {
+    Write-Info 'User PATH already OK'
+  }
 
-# ------------------------------------------------------------------------------------------------
-# 4. Git: ~/.gitconfig includes the shared config + Windows overrides (no link needed)
-# ------------------------------------------------------------------------------------------------
-Write-Step 'Configuring git...'
-$gitconfig = @"
+  if (-not $SkipTerminal) {
+    Write-Step 'Configuring Windows Terminal (font, Alucard scheme, PowerShell 7 default)...'
+    $wtSettings = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
+    if (-not (Test-Path $wtSettings)) {
+      Write-Note 'Windows Terminal settings.json not found (open Windows Terminal once, then re-run)'
+    } else {
+      $wt = Get-Content $wtSettings -Raw | ConvertFrom-Json -AsHashtable
+      # Same palette as kitty/alucard.conf
+      $alucard = [ordered]@{
+        name = 'Alucard'; background = '#222330'; foreground = '#CEF3FF'; cursorColor = '#FFFFFF'
+        selectionBackground = '#44475A'
+        black = '#000000'; red = '#FF5555'; green = '#FA0074'; yellow = '#7F0A1F'
+        blue = '#3282FF'; purple = '#1B3CFF'; cyan = '#0037FC'; white = '#BBBBBB'
+        brightBlack = '#545454'; brightRed = '#FF5454'; brightGreen = '#50FA7B'; brightYellow = '#F0FA8B'
+        brightBlue = '#1200F8'; brightPurple = '#FF78C5'; brightCyan = '#8AE9FC'; brightWhite = '#FFFFFF'
+      }
+      $wt.schemes = @(@($wt.schemes) | Where-Object { $_ -and $_.name -ne 'Alucard' }) + $alucard
+      if (-not $wt.profiles.defaults) { $wt.profiles.defaults = [ordered]@{} }
+      $wt.profiles.defaults.font        = [ordered]@{ face = 'FiraCode Nerd Font Mono'; size = 12 }
+      $wt.profiles.defaults.colorScheme = 'Alucard'
+      $wt.profiles.defaults.bellStyle   = 'none'
+      $pwshProfile = '{574e775e-4f2a-5b96-ac1e-a2962a402336}'        # WT's built-in PowerShell 7 profile
+      if ($wt.profiles.list | Where-Object { $_.guid -eq $pwshProfile }) {
+        $wt.defaultProfile = $pwshProfile
+      } else {
+        Write-Note 'PowerShell 7 profile not in Windows Terminal yet: open WT once and re-run to make it default'
+      }
+      $wt.copyOnSelect = $true                                        # kitty: copy_on_select clipboard
+      $new = $wt | ConvertTo-Json -Depth 32
+      if ($new -ne (Get-Content $wtSettings -Raw)) {
+        Copy-Item $wtSettings "$wtSettings.bak.$Stamp"
+        Set-Content $wtSettings $new -Encoding utf8
+        Write-Info "Updated (backup: settings.json.bak.$Stamp)"
+      }
+    }
+  }
+
+  # ------------------------------------------------------------------------------------------------
+  # 3. Shell: PowerShell profiles (both pwsh 7 and Windows PowerShell 5.1) -> windows/profile.ps1
+  #    Documents may live in OneDrive, so use a stub that dot-sources the repo instead of a link.
+  # ------------------------------------------------------------------------------------------------
+  Write-Step 'Linking PowerShell profiles...'
+  $docs = [Environment]::GetFolderPath('MyDocuments')
+  $stub = "# $Marker. Machine-local tweaks: ~/.profile.local.ps1`r`n. `"$Dotfiles\windows\profile.ps1`"`r`n"
+  foreach ($p in "$docs\PowerShell\Microsoft.PowerShell_profile.ps1", "$docs\WindowsPowerShell\Microsoft.PowerShell_profile.ps1") {
+    Set-ManagedFile $p $stub
+  }
+  # Windows PowerShell 5.1 defaults to Restricted on client SKUs, which would skip the profile.
+  $ps51Policy = & powershell.exe -NoProfile -Command 'Get-ExecutionPolicy -Scope CurrentUser'
+  if ($ps51Policy -in 'Undefined', 'Restricted') {
+    & powershell.exe -NoProfile -Command 'Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force'
+    Write-Info 'Windows PowerShell 5.1: CurrentUser execution policy -> RemoteSigned'
+  }
+
+  # ------------------------------------------------------------------------------------------------
+  # 4. Git: ~/.gitconfig includes the shared config + Windows overrides (no link needed)
+  # ------------------------------------------------------------------------------------------------
+  Write-Step 'Configuring git...'
+  $gitconfig = @"
 # $Marker. Put machine-local settings below the includes.
 [include]
 	path = $(ConvertTo-Posix "$Dotfiles\.gitconfig")
 	path = $(ConvertTo-Posix "$Dotfiles\windows\gitconfig")
 "@
-$gitconfigPath = Join-Path $HOME '.gitconfig'
-$existingGit = if (Test-Path $gitconfigPath) { Get-Content $gitconfigPath -Raw } else { '' }
-if ($existingGit -match [regex]::Escape($Marker)) {
-  # Ours already: keep whatever tools appended below the includes (e.g. `gh auth setup-git`).
-  Write-Info "$gitconfigPath already includes the dotfiles config"
-} else {
-  Set-ManagedFile $gitconfigPath ($gitconfig -replace "`r?`n", "`n")
-}
-if (Test-Cmd gh) { gh auth setup-git 2>$null; $global:LASTEXITCODE = 0 }   # gh as git credential helper
-
-# ------------------------------------------------------------------------------------------------
-# 5. Claude Code: shared skills/rules/hooks, AGENTS.md, Windows-adapted settings.json
-# ------------------------------------------------------------------------------------------------
-Write-Step 'Configuring Claude Code...'
-New-Item -ItemType Directory -Force -Path $ClaudeHome | Out-Null
-
-# claude.ai-synced skills live in ~/.claude/skills/synced; keep them (skills/synced is gitignored).
-$skillsHome = Join-Path $ClaudeHome 'skills'
-$synced = Join-Path $skillsHome 'synced'
-if ((Test-Path $synced) -and -not (Get-Item $skillsHome -Force).LinkType -and -not (Test-Path "$Dotfiles\skills\synced")) {
-  try { Move-Item $synced "$Dotfiles\skills\synced"; Write-Info 'Moved claude.ai synced skills into the repo (gitignored)' }
-  catch { Write-Note "Could not move $synced (in use?). Close Claude Code and re-run." }
-}
-
-foreach ($name in 'skills', 'rules') {
-  New-DirLink "$Dotfiles\$name" (Join-Path $ClaudeHome $name)
-}
-New-DirLink "$Dotfiles\.claude\hooks" (Join-Path $ClaudeHome 'hooks')
-
-# Claude Code reads ~/.claude/CLAUDE.md (not ~/.claude/AGENTS.md); import the shared file.
-$agents = ConvertTo-Posix "$Dotfiles\AGENTS.md"
-if ($agents.StartsWith((ConvertTo-Posix $HOME) + '/')) { $agents = '~' + $agents.Substring((ConvertTo-Posix $HOME).Length) }
-Set-ManagedFile (Join-Path $ClaudeHome 'CLAUDE.md') "<!-- $Marker -->`n@$agents`n"
-
-# settings.json is GENERATED (not linked): hook commands get an explicit interpreter and absolute
-# forward-slash paths, because Windows doesn't honour shebangs and Git Bash eats backslashes.
-$gitExe  = (Get-Command git -ErrorAction Ignore).Source
-$bashExe = if ($gitExe) { Join-Path (Split-Path (Split-Path $gitExe)) 'bin\bash.exe' }
-if (-not ($bashExe -and (Test-Path $bashExe))) {
-  Write-Note 'Git Bash not found: bash hooks will not run. Install Git.Git and re-run.'
-}
-$homeP   = ConvertTo-Posix $HOME
-$repoP   = ConvertTo-Posix $Dotfiles
-# Absolute interpreter path: a Claude Code started with an older PATH would otherwise hit the
-# WindowsApps "python" Store stub. ~/.local/bin has no spaces, so it parses in bash and PowerShell.
-$pyExe = Join-Path $LocalBin 'python.exe'
-if (-not (Test-Path $pyExe)) { $pyExe = (Get-Command python -CommandType Application -ErrorAction Ignore | Where-Object Source -notmatch 'WindowsApps' | Select-Object -First 1).Source }
-$py = if ($pyExe) { ConvertTo-Posix $pyExe } else { Write-Note 'No real python found: Python hooks will fail'; 'python' }
-# Git's bash by absolute path: plain `bash` is WSL's System32\bash.exe (Git puts only Git\cmd on
-# PATH), which can't open C:/ paths. The 8.3 short path has no spaces, so it runs from Git Bash or
-# PowerShell alike (Claude Code falls back to PowerShell when it started without Git Bash).
-$sh = 'bash'
-if ($bashExe -and (Test-Path $bashExe)) {
-  $short = (& cmd /c "for %I in (`"$bashExe`") do @echo %~sI").Trim()
-  $sh = if ($short -and $short -notmatch ' ') { ConvertTo-Posix $short } else { ConvertTo-Posix $bashExe }
-}
-function Convert-HookCommand([string]$c) {
-  $c = $c -replace '~/\.claude/hooks/(\S+\.py)', "$py `"$homeP/.claude/hooks/`$1`""
-  $c = $c -replace '~/\.claude/hooks/(\S+\.sh)', "$sh `"$homeP/.claude/hooks/`$1`""
-  $c = $c -replace '\$HOME/\.local/bin/revu', "$sh `"$repoP/tools/revu/bin/revu`""
-  $c -replace '\bpython3 -c\b', "$py -c"
-}
-
-$settings = Get-Content "$Dotfiles\.claude\settings.json" -Raw | ConvertFrom-Json -AsHashtable
-foreach ($event in @($settings.hooks.Keys)) {
-  foreach ($group in $settings.hooks[$event]) {
-    foreach ($h in $group.hooks) { if ($h.command) { $h.command = Convert-HookCommand $h.command } }
+  $gitconfigPath = Join-Path $HOME '.gitconfig'
+  $existingGit = if (Test-Path $gitconfigPath) { Get-Content $gitconfigPath -Raw } else { '' }
+  if ($existingGit -match [regex]::Escape($Marker)) {
+    # Ours already: keep whatever tools appended below the includes (e.g. `gh auth setup-git`).
+    Write-Info "$gitconfigPath already includes the dotfiles config"
+  } else {
+    Set-ManagedFile $gitconfigPath ($gitconfig -replace "`r?`n", "`n")
   }
-}
-$settings.statusLine.command = "$py `"$repoP/.claude/statusline.py`""
-$settings.env.PYTHONUTF8 = '1'                                   # hooks/statusline print non-ASCII
-$settings.env.CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT = '1'          # fullscreen TUI under ConPTY
-if ($bashExe -and (Test-Path $bashExe)) { $settings.env.CLAUDE_CODE_GIT_BASH_PATH = $bashExe }
+  if (Test-Cmd gh) { gh auth setup-git 2>$null; $global:LASTEXITCODE = 0 }   # gh as git credential helper
 
-# Keep machine-local keys from the existing file (e.g. theme, autoUpdatesChannel); repo values win.
-$settingsPath = Join-Path $ClaudeHome 'settings.json'
-$generatedMark = Join-Path $ClaudeHome '.settings.dotfiles'   # sidecar: settings.json rejects unknown keys
-$merged = [ordered]@{}
-if (Test-Path $settingsPath) {
-  $existingItem = Get-Item $settingsPath -Force
-  if ($existingItem.LinkType) { $existingItem.Delete() }
-  else {
-    $existing = Get-Content $settingsPath -Raw | ConvertFrom-Json -AsHashtable
-    if (-not (Test-Path $generatedMark)) { Copy-Item $settingsPath "$settingsPath.bak.$Stamp"; Write-Info "Backed up settings.json -> settings.json.bak.$Stamp" }
-    foreach ($k in $existing.Keys) { $merged[$k] = $existing[$k] }
+  # ------------------------------------------------------------------------------------------------
+  # 5. Claude Code: shared skills/rules/hooks, AGENTS.md, Windows-adapted settings.json
+  # ------------------------------------------------------------------------------------------------
+  Write-Step 'Configuring Claude Code...'
+  New-Item -ItemType Directory -Force -Path $ClaudeHome | Out-Null
+
+  # claude.ai-synced skills live in ~/.claude/skills/synced; keep them (skills/synced is gitignored).
+  $skillsHome = Join-Path $ClaudeHome 'skills'
+  $synced = Join-Path $skillsHome 'synced'
+  if ((Test-Path $synced) -and -not (Get-Item $skillsHome -Force).LinkType -and -not (Test-Path "$Dotfiles\skills\synced")) {
+    try { Move-Item $synced "$Dotfiles\skills\synced"; Write-Info 'Moved claude.ai synced skills into the repo (gitignored)' }
+    catch { Write-Note "Could not move $synced (in use?). Close Claude Code and re-run." }
   }
-}
-foreach ($k in $settings.Keys) { $merged[$k] = $settings[$k] }
-Set-Content $settingsPath ($merged | ConvertTo-Json -Depth 32) -Encoding utf8
-Set-Content $generatedMark "settings.json is generated from $repoP/.claude/settings.json by install.ps1. Edit the repo file and re-run." -Encoding utf8
-Write-Info 'Generated ~/.claude/settings.json (Windows hook commands)'
 
-# revu: hooks call "$HOME/.local/bin/revu" from Git Bash, so drop a bash shim there.
-Set-ManagedFile (Join-Path $LocalBin 'revu') "#!/usr/bin/env bash`n# $Marker`nexec `"$repoP/tools/revu/bin/revu`" `"`$@`"`n"
-
-if (Test-Cmd claude) {
-  Write-Info 'Registering claude-mem plugin and revu MCP server...'
-  claude plugin marketplace add thedotmack/claude-mem 2>$null | Out-Null
-  claude plugin install claude-mem@thedotmack 2>$null | Out-Null
-  if ((Test-Cmd bun) -and $bashExe -and (Test-Path $bashExe)) {
-    claude mcp remove -s user revu 2>$null | Out-Null
-    claude mcp add -s user revu -- $bashExe "$repoP/tools/revu/bin/revu" mcp 2>$null | Out-Null
+  foreach ($name in 'skills', 'rules') {
+    New-DirLink "$Dotfiles\$name" (Join-Path $ClaudeHome $name)
   }
-  $global:LASTEXITCODE = 0
-}
+  New-DirLink "$Dotfiles\.claude\hooks" (Join-Path $ClaudeHome 'hooks')
 
-# ------------------------------------------------------------------------------------------------
-# 6. Antigravity (~/.gemini): share skills/rules. Its bash hooks/settings merge stay Linux-only.
-# ------------------------------------------------------------------------------------------------
-if (Test-Path $GeminiHome) {
-  Write-Step 'Sharing skills/rules with Antigravity...'
-  foreach ($name in 'skills', 'rules') { New-DirLink "$Dotfiles\$name" (Join-Path $GeminiHome $name) }
-}
+  # Claude Code reads ~/.claude/CLAUDE.md (not ~/.claude/AGENTS.md); import the shared file.
+  $agents = ConvertTo-Posix "$Dotfiles\AGENTS.md"
+  if ($agents.StartsWith((ConvertTo-Posix $HOME) + '/')) { $agents = '~' + $agents.Substring((ConvertTo-Posix $HOME).Length) }
+  Set-ManagedFile (Join-Path $ClaudeHome 'CLAUDE.md') "<!-- $Marker -->`n@$agents`n"
 
-# ------------------------------------------------------------------------------------------------
-# 7. Herdr: app, personal config, herdr-mods, herdr-chat (mirrors install_dotfiles.sh)
-# ------------------------------------------------------------------------------------------------
-Write-Step 'Configuring Herdr...'
-$HerdrSrc  = Join-Path $Dotfiles 'herdr-app'
-$HerdrHome = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME '.config\herdr-app' }
-$HerdrBak  = Join-Path $HerdrHome '.backups'
-$herdrExe  = Join-Path $env:LOCALAPPDATA 'Programs\herdr-app\herdr-app.exe'
-if (-not (Test-Path $herdrExe) -and -not (Test-Cmd herdr-app) -and -not $SkipPackages) {
-  Write-Info 'Installing Herdr (per user)...'
-  Invoke-RestMethod 'https://releases.herdr.dev/app/install.ps1' | Invoke-Expression
-  Update-SessionPath
-}
-
-if (-not (Test-DeveloperMode)) {
-  Write-Note 'Developer Mode is off: Herdr config files will be copied, not linked (Settings > System > For developers)'
-}
-
-# Personal config + layouts + per-mod settings: linked so Herdr's settings screens write into the repo.
-foreach ($f in 'keys.json', 'settings.json') {
-  if (Test-Path "$HerdrSrc\$f") { New-FileLink "$HerdrSrc\$f" (Join-Path $HerdrHome $f) $HerdrBak }
-}
-foreach ($layout in Get-ChildItem "$HerdrSrc\layouts" -Filter '*.json' -ErrorAction Ignore) {
-  New-FileLink $layout.FullName (Join-Path $HerdrHome "layouts\$($layout.Name)") (Join-Path $HerdrBak 'layouts')
-}
-foreach ($rel in @(Get-ChildItem "$HerdrSrc\data" -Recurse -File -ErrorAction Ignore | Where-Object { $_.Name -in 'settings.json', 'keys.json' })) {
-  $sub = $rel.FullName.Substring("$HerdrSrc\".Length)              # e.g. data\inbox\settings.json
-  New-FileLink $rel.FullName (Join-Path $HerdrHome $sub) (Join-Path $HerdrBak (Split-Path $sub))
-}
-
-# herdr-mods: its own repo; each mod folder is junctioned into ~/.config/herdr-app/mods.
-$modsDir = Join-Path $HOME 'src\herdr-mods'
-if (-not (Test-Path "$modsDir\.git")) {
-  git clone -c core.autocrlf=false https://github.com/dobraga/herdr-mods.git $modsDir
-}
-foreach ($manifest in Get-ChildItem $modsDir -Filter 'mod.json' -Recurse -Depth 3 -ErrorAction Ignore) {
-  $modDir = $manifest.Directory
-  if ($modDir.Parent.Name -ne 'mods') { continue }                 # gallery layout: <name>/mods/<name>/
-  New-DirLink $modDir.FullName (Join-Path $HerdrHome "mods\$($modDir.Name)")
-}
-
-# herdr-tasks CLI (Tasks panel). Its login service is systemd/launchd only: on Windows run
-# `herdr-tasks daemon` yourself (or from Task Scheduler) until upstream supports it.
-$tasksCli = Join-Path $modsDir 'tools\tasks'
-if (Test-Path "$tasksCli\src\cli.ts") {
-  New-FileLink "$tasksCli\bin\herdr-tasks" (Join-Path $LocalBin 'herdr-tasks') $null      # Git Bash
-  Set-ManagedFile (Join-Path $LocalBin 'herdr-tasks.cmd') "@rem $Marker`r`n@bun `"$tasksCli\src\cli.ts`" %*`r`n"
-  Write-Note 'herdr-tasks scheduler service is Linux/macOS-only: run `herdr-tasks daemon` to use scheduled tasks'
-}
-
-# herdr-chat fork: native chat tab for claude/agy/codex (its installer handles Git Bash on Windows).
-$chatDir = Join-Path $HOME 'src\herdr-chat'
-if ((Test-Cmd node) -and $bashExe -and (Test-Path $bashExe) -and ((Test-Path $herdrExe) -or (Test-Cmd herdr-app))) {
-  if (-not (Test-Path "$chatDir\.git")) {
-    git clone -c core.autocrlf=false https://github.com/dobraga/herdr-chat.git $chatDir
+  # settings.json is GENERATED (not linked): hook commands get an explicit interpreter and absolute
+  # forward-slash paths, because Windows doesn't honour shebangs and Git Bash eats backslashes.
+  $bashExe = Get-GitBash
+  if (-not ($bashExe -and (Test-Path $bashExe))) {
+    Write-Note 'Git Bash not found: bash hooks will not run. Install Git.Git and re-run.'
   }
-  & $bashExe "$(ConvertTo-Posix $chatDir)/install.sh" --only-chat --no-subagents
-  if ($LASTEXITCODE) { Write-Note "herdr-chat install exited $LASTEXITCODE" }
-} else {
-  Write-Note 'herdr-chat skipped: needs node, Git Bash and Herdr'
+  $homeP   = ConvertTo-Posix $HOME
+  $repoP   = ConvertTo-Posix $Dotfiles
+  # Absolute interpreter path: a Claude Code started with an older PATH would otherwise hit the
+  # WindowsApps "python" Store stub. ~/.local/bin has no spaces, so it parses in bash and PowerShell.
+  $pyExe = Join-Path $LocalBin 'python.exe'
+  if (-not (Test-Path $pyExe)) { $pyExe = (Get-Command python -CommandType Application -ErrorAction Ignore | Where-Object Source -notmatch 'WindowsApps' | Select-Object -First 1).Source }
+  $py = if ($pyExe) { ConvertTo-Posix $pyExe } else { Write-Note 'No real python found: Python hooks will fail'; 'python' }
+  # Git's bash by absolute path: plain `bash` is WSL's System32\bash.exe (Git puts only Git\cmd on
+  # PATH), which can't open C:/ paths. The 8.3 short path has no spaces, so it runs from Git Bash or
+  # PowerShell alike (Claude Code falls back to PowerShell when it started without Git Bash).
+  $sh = 'bash'
+  if ($bashExe -and (Test-Path $bashExe)) {
+    $short = (& cmd /c "for %I in (`"$bashExe`") do @echo %~sI").Trim()
+    $sh = if ($short -and $short -notmatch ' ') { ConvertTo-Posix $short } else { ConvertTo-Posix $bashExe }
+  }
+  function Convert-HookCommand([string]$c) {
+    $c = $c -replace '~/\.claude/hooks/(\S+\.py)', "$py `"$homeP/.claude/hooks/`$1`""
+    $c = $c -replace '~/\.claude/hooks/(\S+\.sh)', "$sh `"$homeP/.claude/hooks/`$1`""
+    $c = $c -replace '\$HOME/\.local/bin/revu', "$sh `"$repoP/tools/revu/bin/revu`""
+    $c -replace '\bpython3 -c\b', "$py -c"
+  }
+
+  $settings = Get-Content "$Dotfiles\.claude\settings.json" -Raw | ConvertFrom-Json -AsHashtable
+  foreach ($event in @($settings.hooks.Keys)) {
+    foreach ($group in $settings.hooks[$event]) {
+      foreach ($h in $group.hooks) { if ($h.command) { $h.command = Convert-HookCommand $h.command } }
+    }
+  }
+  $settings.statusLine.command = "$py `"$repoP/.claude/statusline.py`""
+  $settings.env.PYTHONUTF8 = '1'                                   # hooks/statusline print non-ASCII
+  $settings.env.CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT = '1'          # fullscreen TUI under ConPTY
+  if ($bashExe -and (Test-Path $bashExe)) { $settings.env.CLAUDE_CODE_GIT_BASH_PATH = $bashExe }
+
+  # Keep machine-local keys from the existing file (e.g. theme, autoUpdatesChannel); repo values win.
+  $settingsPath = Join-Path $ClaudeHome 'settings.json'
+  $generatedMark = Join-Path $ClaudeHome '.settings.dotfiles'   # sidecar: settings.json rejects unknown keys
+  $merged = [ordered]@{}
+  if (Test-Path $settingsPath) {
+    $existingItem = Get-Item $settingsPath -Force
+    if ($existingItem.LinkType) { $existingItem.Delete() }
+    else {
+      $existing = Get-Content $settingsPath -Raw | ConvertFrom-Json -AsHashtable
+      if (-not (Test-Path $generatedMark)) { Copy-Item $settingsPath "$settingsPath.bak.$Stamp"; Write-Info "Backed up settings.json -> settings.json.bak.$Stamp" }
+      foreach ($k in $existing.Keys) { $merged[$k] = $existing[$k] }
+    }
+  }
+  foreach ($k in $settings.Keys) { $merged[$k] = $settings[$k] }
+  Set-Content $settingsPath ($merged | ConvertTo-Json -Depth 32) -Encoding utf8
+  Set-Content $generatedMark "settings.json is generated from $repoP/.claude/settings.json by install.ps1. Edit the repo file and re-run." -Encoding utf8
+  Write-Info 'Generated ~/.claude/settings.json (Windows hook commands)'
+
+  # revu: hooks call "$HOME/.local/bin/revu" from Git Bash, so drop a bash shim there.
+  Set-ManagedFile (Join-Path $LocalBin 'revu') "#!/usr/bin/env bash`n# $Marker`nexec `"$repoP/tools/revu/bin/revu`" `"`$@`"`n"
+
+  if (Test-Cmd claude) {
+    Write-Info 'Registering revu MCP server...'
+    if ((Test-Cmd bun) -and $bashExe -and (Test-Path $bashExe)) {
+      claude mcp remove -s user revu 2>$null | Out-Null
+      claude mcp add -s user revu -- $bashExe "$repoP/tools/revu/bin/revu" mcp 2>$null | Out-Null
+    }
+    $global:LASTEXITCODE = 0
+  }
+
+  # ------------------------------------------------------------------------------------------------
+  # 6. Antigravity (~/.gemini): share skills/rules. Its bash hooks/settings merge stay Linux-only.
+  # ------------------------------------------------------------------------------------------------
+  if (Test-Path $GeminiHome) {
+    Write-Step 'Sharing skills/rules with Antigravity...'
+    foreach ($name in 'skills', 'rules') { New-DirLink "$Dotfiles\$name" (Join-Path $GeminiHome $name) }
+  }
+
+  Write-Step 'Configuring Herdr...'
+  if (-not (Test-DeveloperMode)) {
+    Write-Note 'Developer Mode is off: Herdr config files will be copied, not linked (Settings > System > For developers)'
+  }
+
+  # Personal config + layouts + per-mod settings: linked so Herdr's settings screens write into the repo.
+  foreach ($f in 'keys.json', 'settings.json') {
+    if (Test-Path "$HerdrSrc\$f") { New-FileLink "$HerdrSrc\$f" (Join-Path $HerdrHome $f) $HerdrBak }
+  }
+  foreach ($layout in Get-ChildItem "$HerdrSrc\layouts" -Filter '*.json' -ErrorAction Ignore) {
+    New-FileLink $layout.FullName (Join-Path $HerdrHome "layouts\$($layout.Name)") (Join-Path $HerdrBak 'layouts')
+  }
+  foreach ($rel in @(Get-ChildItem "$HerdrSrc\data" -Recurse -File -ErrorAction Ignore | Where-Object { $_.Name -in 'settings.json', 'keys.json' })) {
+    $sub = $rel.FullName.Substring("$HerdrSrc\".Length)              # e.g. data\inbox\settings.json
+    New-FileLink $rel.FullName (Join-Path $HerdrHome $sub) (Join-Path $HerdrBak (Split-Path $sub))
+  }
+
+  # herdr-mods: each mod folder is junctioned into ~/.config/herdr-app/mods.
+  if (Test-Path "$modsDir\.git") {
+    foreach ($manifest in Get-ChildItem $modsDir -Filter 'mod.json' -Recurse -Depth 3 -ErrorAction Ignore) {
+      $modDir = $manifest.Directory
+      if ($modDir.Parent.Name -ne 'mods') { continue }                 # gallery layout: <name>/mods/<name>/
+      New-DirLink $modDir.FullName (Join-Path $HerdrHome "mods\$($modDir.Name)")
+    }
+  } else {
+    Write-Note 'herdr-mods not cloned: run install.ps1 without -SkipPackages, then re-run'
+  }
+
+  if (Get-Process herdr-app -ErrorAction Ignore) { Write-Note 'Herdr is running: restart it to load the new config and mods' }
 }
-if (Get-Process herdr-app -ErrorAction Ignore) { Write-Note 'Herdr is running: restart it to load the new config and mods' }
+
+Write-Host "=== Dotfiles setup (native Windows) ===" -ForegroundColor Green
+Write-Host "Dotfiles directory: $Dotfiles"
+
+if (-not $SkipPackages) { Install-Packages }
+Update-SessionPath
+Set-Dotfiles
 
 # ------------------------------------------------------------------------------------------------
-# 8. Status
+# Status
 # ------------------------------------------------------------------------------------------------
 Write-Step 'Checking dependencies...'
 foreach ($c in 'git', 'pwsh', 'starship', 'uv', 'python', 'python3', 'jq', 'rg', 'bat', 'eza', 'btm', 'fnm', 'bun', 'node', 'graphify', 'claude', 'herdr-app', 'hc', 'rtk') {

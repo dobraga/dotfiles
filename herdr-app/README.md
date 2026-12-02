@@ -7,7 +7,7 @@ My [Herdr](https://herdr.dev) setup: the `main-folders` layout, custom and forke
 | Path | What it is |
 |------|-----------|
 | `layouts/main-folders.json` | The layout: sidebar (brand, spaces, tabs, agents, usage) plus the workspace area and its side panels |
-| mods | Live in their own repo, [dobraga/herdr-mods](https://github.com/dobraga/herdr-mods) (cloned to `~/src/herdr-mods` by `install_dotfiles.sh`); list below |
+| mods | Live in their own repo, [dobraga/herdr-mods](https://github.com/dobraga/herdr-mods) (cloned to `~/src/herdr-mods` by `install_packages.sh`); list below |
 | `keys.json` | Keybindings (`alt-1..9` spaces, `ctrl-1..9` tabs, `alt-h/j/k/l` panes, zoom) |
 | `settings.json` | App settings (font, zoom, appearance) |
 | `data/<mod>/settings.json` | Per-mod settings (Files, Inbox, Tasks, Usage) |
@@ -154,7 +154,7 @@ Forks and their checker live in [herdr-mods](https://github.com/dobraga/herdr-mo
 | `herdr-app: command not found` | Add `~/.local/bin` to `PATH`, then reopen the shell |
 | Layout missing from the picker | Re-run `install_dotfiles.sh` and check `~/.config/herdr-app/layouts/` |
 | Tasks panel empty or the scheduler is not running | Install `bun`, then re-run `install_packages.sh` |
-| herdr-chat missing | Install `hc` and `node`, then re-run `install_dotfiles.sh` |
+| herdr-chat missing | Install `hc` and `node`, then re-run `install_packages.sh` |
 | Icons show as boxes | Set your terminal font to FiraCode Nerd Font |
 | Want the original back | Restore from `~/.config/herdr-app/.backups/` |
 

@@ -27,6 +27,8 @@ bash install_nvdia.sh
 bash install_dotfiles.sh
 ```
 
+`install_packages.sh` installs everything; `install_dotfiles.sh` only links and generates config and is safe to re-run after `git pull`.
+
 This will install:
 - FiraCode Nerd Font
 - asdf version manager
@@ -44,6 +46,8 @@ This will install:
 irm https://raw.githubusercontent.com/dobraga/dotfiles/master/bootstrap.ps1 | iex
 # or, from a clone:  pwsh -File install.ps1 [-SkipPackages] [-SkipFont] [-SkipTerminal]
 ```
+
+`-SkipPackages` runs only the config part (links and generated files).
 
 | Linux | Windows |
 |-------|---------|

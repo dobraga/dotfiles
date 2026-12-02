@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Setup Antigravity & Claude Code (install tools + configure shared setup)
+# Setup Antigravity & Claude Code (configure shared setup)
 # ==============================================================================
+# Links and generates config only. Run install_packages.sh first.
 set -e
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,81 +16,6 @@ CLAUDE_HOME="${HOME}/.claude"
 echo "=== AI Agents Setup (Claude Code & Antigravity) ==="
 echo "Dotfiles directory: ${DOTFILES_DIR}"
 
-# 1. Install CLI tools if not present
-echo "[+] Checking and installing AI CLI tools..."
-
-# Claude Code CLI
-if ! command -v claude &>/dev/null; then
-  echo "  - Installing Claude Code CLI..."
-  curl -fsSL https://claude.ai/install.sh | bash || true
-else
-  echo "  [✓] claude CLI is installed"
-fi
-
-# RTK (token-saving CLI proxy)
-if ! command -v rtk &>/dev/null; then
-  echo "  - Installing RTK CLI..."
-  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh || true
-else
-  echo "  [✓] rtk CLI is installed"
-fi
-
-# Graphify
-if ! command -v graphify &>/dev/null; then
-  if command -v uv &>/dev/null; then
-    echo "  - Installing graphifyy via uv..."
-    uv tool install graphifyy || true
-  fi
-else
-  echo "  [✓] graphify CLI is installed"
-fi
-
-# browser-use (browser control via CDP)
-if command -v uv &>/dev/null; then
-  echo "  - Installing browser-use via uv..."
-  uv tool install --python 3.12 --upgrade --force browser-use || true
-  # drop cloud browsers and the third-party feedback section
-  browser-use skill 2>/dev/null | python3 "${DOTFILES_DIR}/tools/filter_browser_use_skill.py" > "${SKILLS_DIR}/browser-use/SKILL.md" || true
-fi
-
-# Bun runtime (required by claude-mem worker daemon)
-if ! command -v bun &>/dev/null && [ ! -f "${HOME}/.bun/bin/bun" ]; then
-  echo "  - Installing Bun..."
-  curl -fsSL https://bun.sh/install | bash || true
-else
-  echo "  [✓] bun is installed"
-fi
-if [ -f "${HOME}/.bun/bin/bun" ]; then
-  mkdir -p "${HOME}/.local/bin"
-  ln -sf "${HOME}/.bun/bin/bun" "${HOME}/.local/bin/bun"
-fi
-
-# 2. Configure user-scoped MCP servers and plugins for Claude Code
-if command -v claude &>/dev/null; then
-  echo "[+] Ensuring Claude Code user MCP servers and plugins are configured..."
-
-  # claude-mem plugin
-  echo "  - Registering and installing claude-mem plugin..."
-  claude plugin marketplace add thedotmack/claude-mem 2>/dev/null || true
-  claude plugin install claude-mem@thedotmack 2>/dev/null || true
-fi
-
-# claude-mem hook launcher: the plugin installs its own binary at ~/.local/bin/claude-mem.
-# An old shell wrapper there blocks it (hooks stay inactive), so move it aside first.
-mkdir -p "${HOME}/.local/bin"
-CM_BIN="${HOME}/.local/bin/claude-mem"
-if [ -f "${CM_BIN}" ] && [ "$(head -c2 "${CM_BIN}")" = '#!' ]; then
-  mv "${CM_BIN}" "${CM_BIN}.old-wrapper"
-  echo "  - Moved old claude-mem shell wrapper -> ${CM_BIN}.old-wrapper"
-fi
-if command -v npx &>/dev/null; then
-  echo "  - Installing claude-mem launcher and disabling its telemetry..."
-  npx --yes claude-mem install </dev/null || true
-  npx --yes claude-mem telemetry disable </dev/null || true
-else
-  echo "  [!] npx not found: run install_packages.sh (nvm install --lts), then re-run this script for claude-mem" >&2
-fi
-
 # claude-mem settings: merge the chosen keys (claude-mem/settings.json) into the live file,
 # which the worker and its setup wizard also rewrite, so it is never a symlink.
 if [ -d "${HOME}/.claude-mem" ]; then
@@ -101,6 +27,8 @@ cur.update(json.load(open(src)))
 json.dump(cur, open(dst, "w"), indent=2)
 print("  - Merged claude-mem settings into", dst)
 PYEOF
+else
+  echo "  [!] ~/.claude-mem missing: run install_packages.sh first" >&2
 fi
 
 # 3. Ensure scripts and hooks are executable
@@ -115,14 +43,19 @@ mkdir -p "${GEMINI_HOME}" "${CLAUDE_HOME}" "${HOME}/.local/bin"
 echo "[+] Creating symlinks for AI agents, shell, git, and terminal..."
 
 link_path() {
-  local src="$1" dst="$2" bak
+  local src="$1" dst="$2" backup_dir="${3:-}" bak
   mkdir -p "$(dirname "$dst")"
   if [ -e "$dst" ] && [ ! -L "$dst" ]; then
     if [ -d "$dst" ] && rmdir "$dst" 2>/dev/null; then
       :
     else
-      bak="${dst}.bak"
-      [ -e "$bak" ] && bak="${dst}.bak.$(date +%Y%m%d%H%M%S)"
+      if [ -n "$backup_dir" ]; then
+        bak="${backup_dir}/${dst#${HERDR_HOME}/}.$(date +%Y%m%d%H%M%S)"
+      else
+        bak="${dst}.bak"
+        [ -e "$bak" ] && bak="${dst}.bak.$(date +%Y%m%d%H%M%S)"
+      fi
+      mkdir -p "$(dirname "$bak")"
       mv "$dst" "$bak"
       echo "  - Backed up existing ${dst} -> ${bak}"
     fi
@@ -208,9 +141,13 @@ if [ -f "${DOTFILES_DIR}/tools/revu/bin/revu" ]; then
   [ ! -x "${BUN_BIN}" ] && BUN_BIN="$(command -v bun || true)"
   if [ -n "${BUN_BIN}" ] && [ -x "${BUN_BIN}" ]; then
     "${BUN_BIN}" run "${DOTFILES_DIR}/tools/revu/scripts/merge-configs.ts" --revu-bin "${HOME}/.local/bin/revu" || true
+  else
+    echo "  [!] bun missing: run install_packages.sh first" >&2
   fi
   if command -v claude &>/dev/null; then
     claude mcp add -s user revu -- "${HOME}/.local/bin/revu" mcp 2>/dev/null || true
+  else
+    echo "  [!] claude missing: run install_packages.sh first" >&2
   fi
   echo "  - Configured revu CLI, hooks, and MCP server"
 fi
@@ -228,40 +165,29 @@ if [ "$(uname -s)" = "Darwin" ]; then
   echo "  - Linked karabiner.json"
 fi
 
+if [ "$(uname -s)" = "Linux" ]; then
+  if command -v zsh >/dev/null && [ -t 0 ] && [ "$(realpath "$(getent passwd "$USER" | cut -d: -f7)")" != "$(realpath "$(command -v zsh)")" ]; then chsh -s "$(command -v zsh)" || true; fi
+fi
+
 # Herdr app personal config, layout, and custom/cloned mods
 HERDR_SRC="${DOTFILES_DIR}/herdr-app"
 HERDR_HOME="${HOME}/.config/herdr-app"
 if [ -d "${HERDR_SRC}" ]; then
-  link_herdr() {
-    local src="$1" dst="$2" rel bak
-    mkdir -p "$(dirname "$dst")"
-    if [ -e "$dst" ] && [ ! -L "$dst" ]; then
-      rel="${dst#${HERDR_HOME}/}"
-      bak="${HERDR_HOME}/.backups/${rel}.$(date +%Y%m%d%H%M%S)"
-      mkdir -p "$(dirname "$bak")"
-      mv "$dst" "$bak"
-      echo "  - Backed up existing ${dst} -> ${bak}"
-    fi
-    ln -sfn "$src" "$dst"
-  }
   for f in keys.json settings.json; do
-    [ -f "${HERDR_SRC}/${f}" ] && link_herdr "${HERDR_SRC}/${f}" "${HERDR_HOME}/${f}"
+    [ -f "${HERDR_SRC}/${f}" ] && link_path "${HERDR_SRC}/${f}" "${HERDR_HOME}/${f}" "${HERDR_HOME}/.backups"
   done
   for layout in "${HERDR_SRC}/layouts/"*.json; do
-    [ -f "$layout" ] && link_herdr "$layout" "${HERDR_HOME}/layouts/$(basename "$layout")"
+    [ -f "$layout" ] && link_path "$layout" "${HERDR_HOME}/layouts/$(basename "$layout")" "${HERDR_HOME}/.backups"
   done
-  # Mods live in their own public repo (herdr.dev/mods): clone it, then link each mod folder.
-  HERDR_MODS_REPO="https://github.com/dobraga/herdr-mods.git"
+  # Mods live in their own public repo (herdr.dev/mods), cloned by install_packages.sh; link each mod folder.
   HERDR_MODS_DIR="${HOME}/src/herdr-mods"
-  if [ ! -d "${HERDR_MODS_DIR}/.git" ]; then
-    echo "  - Cloning dobraga/herdr-mods -> ${HERDR_MODS_DIR}..."
-    mkdir -p "$(dirname "${HERDR_MODS_DIR}")"
-    git clone "${HERDR_MODS_REPO}" "${HERDR_MODS_DIR}" || echo "  [!] herdr-mods clone failed; mods not linked"
+  if [ -x "${HERDR_MODS_DIR}/install.sh" ]; then
+    "${HERDR_MODS_DIR}/install.sh" --no-tasks
+  else
+    echo "  [!] ~/src/herdr-mods missing: run install_packages.sh first" >&2
   fi
-  # Links every mod; herdr-tasks (the Tasks scheduler) is installed by install_packages.sh
-  [ -x "${HERDR_MODS_DIR}/install.sh" ] && "${HERDR_MODS_DIR}/install.sh" --no-tasks
   if [ -f "${HERDR_SRC}/data/herdr-chat/keys.json" ]; then
-    link_herdr "${HERDR_SRC}/data/herdr-chat/keys.json" "${HERDR_HOME}/data/herdr-chat/keys.json"
+    link_path "${HERDR_SRC}/data/herdr-chat/keys.json" "${HERDR_HOME}/data/herdr-chat/keys.json" "${HERDR_HOME}/.backups"
   fi
   # data/tasks/tasks.json (commands, schedules) stays local to each machine: not versioned, not linked.
   # Per-mod settings written by the settings screens (Tasks, Inbox, Files...): data/<mod>/settings.json. Runtime state
@@ -269,39 +195,13 @@ if [ -d "${HERDR_SRC}" ]; then
   for settings in "${HERDR_SRC}/data/"*/settings.json; do
     [ -f "$settings" ] || continue
     mod_name="$(basename "$(dirname "$settings")")"
-    link_herdr "$settings" "${HERDR_HOME}/data/${mod_name}/settings.json"
+    link_path "$settings" "${HERDR_HOME}/data/${mod_name}/settings.json" "${HERDR_HOME}/.backups"
   done
   echo "  - Linked Herdr config and layouts -> ${HERDR_SRC}, mods -> ${HERDR_MODS_DIR}"
-
-  # herdr-chat fork (Antigravity ACP provider + unified Ctrl+T launcher)
-  HERDR_CHAT_REPO="https://github.com/dobraga/herdr-chat.git"
-  HERDR_CHAT_DIR="${HOME}/src/herdr-chat"
-  if command -v herdr-app &>/dev/null && command -v hc &>/dev/null && command -v node &>/dev/null; then
-    if [ ! -d "${HERDR_CHAT_DIR}/.git" ]; then
-      echo "  - Cloning dobraga/herdr-chat -> ${HERDR_CHAT_DIR}..."
-      mkdir -p "$(dirname "${HERDR_CHAT_DIR}")"
-      git clone "${HERDR_CHAT_REPO}" "${HERDR_CHAT_DIR}" || true
-    else
-      echo "  [✓] herdr-chat repo present at ${HERDR_CHAT_DIR}"
-    fi
-    if [ -x "${HERDR_CHAT_DIR}/install.sh" ] && [ -d "${HERDR_HOME}" ]; then
-      "${HERDR_CHAT_DIR}/install.sh" --only-chat --no-subagents || true
-    fi
-  fi
 fi
 
 # 6. Clean up any redundant project-level symlinks in dotfiles
 rm -f "${DOTFILES_DIR}/.claude/skills" "${DOTFILES_DIR}/.claude/agents" "${DOTFILES_DIR}/.claude/rules"
 rm -f "${DOTFILES_DIR}/.gemini/skills" "${DOTFILES_DIR}/.gemini/agents" "${DOTFILES_DIR}/.gemini/rules"
-
-# 7. Check and display dependency status
-echo "[+] Checking environment dependencies..."
-for cmd in uv jq rtk graphify agy claude bun; do
-  if command -v "$cmd" &>/dev/null; then
-    echo "  [✓] $cmd is installed"
-  else
-    echo "  [!] $cmd is NOT installed (recommended)"
-  fi
-done
 
 echo "=== AI Agents setup completed successfully! ==="

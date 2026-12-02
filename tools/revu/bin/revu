@@ -17,7 +17,7 @@ if [ ! -x "${BUN_BIN}" ]; then
 fi
 
 if [ -z "${BUN_BIN}" ] || [ ! -x "${BUN_BIN}" ]; then
-  echo "revu: bun runtime not found. Install bun or run install_dotfiles.sh." >&2
+  echo "revu: bun runtime not found. Install bun or run install_packages.sh." >&2
   exit 1
 fi
 
