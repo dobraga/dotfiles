@@ -86,6 +86,8 @@ if command -v npx &>/dev/null; then
   echo "  - Installing claude-mem launcher and disabling its telemetry..."
   npx --yes claude-mem install </dev/null || true
   npx --yes claude-mem telemetry disable </dev/null || true
+else
+  echo "  [!] npx not found: run install_packages.sh (nvm install --lts), then re-run this script for claude-mem" >&2
 fi
 
 # claude-mem settings: merge the chosen keys (claude-mem/settings.json) into the live file,

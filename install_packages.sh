@@ -68,6 +68,10 @@ git clone https://github.com/zsh-users/zsh-syntax-highlighting ${ZSH_CUSTOM:-~/.
 # Install uv, starship, docker
 sh -c "$(curl -fsSL https://astral.sh/uv/install.sh)"
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
+# node + npx (needed by claude-mem install in install_dotfiles.sh, and by the herdr mods)
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+command -v npx >/dev/null || nvm install --lts
 
 # Update and clean packages
 sudo apt upgrade -y
