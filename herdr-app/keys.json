@@ -47,6 +47,7 @@
     "ctrl-shift-n": "space.new",
     "ctrl-t": "mod.open:dg-new-tab",
     "ctrl-shift-k": "mod.open:picker",
+    "ctrl-shift-f": "mod.open:dg-project-search",
     "ctrl-shift-p": "app.palette",
     "ctrl-,": "mod.open:dg-settings",
     "ctrl-shift-o": "pane.split:right",
@@ -75,7 +76,8 @@
     "ctrl-right": "send:\u001bf",
     "ctrl-shift-c": "terminal.copy",
     "ctrl-shift-v": "terminal.paste",
-    "ctrl-shift-f": "terminal.search",
+    "ctrl-shift-f": "mod.open:dg-project-search",
+    "ctrl-f": "terminal.search",
     "ctrl-v": "terminal.paste_image",
     "ctrl-insert": "terminal.copy",
     "shift-insert": "terminal.paste"
