@@ -18,5 +18,6 @@
     ".ruff_cache",
     ".complexipy_cache"
   ],
-  "ignoreEverywhere": true
+  "ignoreEverywhere": true,
+  "showIgnored": false
 }
