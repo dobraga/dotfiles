@@ -4,5 +4,19 @@
   "materialIcons": true,
   "closePreview": true,
   "diffTint": 10,
-  "tabMaxWidth": 90
+  "tabMaxWidth": 90,
+  "quickOpenIgnore": [
+    "*.pyc",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "node_modules",
+    ".git",
+    ".DS_Store",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".complexipy_cache"
+  ],
+  "ignoreEverywhere": true
 }
