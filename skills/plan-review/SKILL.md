@@ -10,6 +10,7 @@ Reviewers see the plan, not the conversation, so they catch what the author and 
 
 ## Inputs
 - Plan path (required): make it absolute.
+- Spec path: the plan path with .md replaced by .spec.md; when it exists it is part of the plan.
 - Repo root: default `git -C <plan dir> rev-parse --show-toplevel`.
 - Skill dir: the directory holding this SKILL.md (`~/.claude/skills/plan-review` or `~/.gemini/skills/plan-review`).
 - Report path: `${XDG_RUNTIME_DIR:-/tmp}/plan-review/<slug>/round-<n>.md`, `<slug>` = plan file name without `.md` and without a leading `plan-`.
@@ -26,7 +27,7 @@ No subagent tool (Claude `Agent`, AGY `invoke_subagent`): print `plan-review not
 
 Launch all three in one message. Claude Code: `subagent_type: "Explore"` (see Isolation), plus `model` and `effort` mapped from the tier as in `plan-tasks`. AGY: `invoke_subagent`. Prompt, verbatim, nothing else added (no conversation, no author justification):
 
-`You are a fresh, read-only plan reviewer with no conversation history; do not ask questions. Read <SKILL_DIR>/agents/<lens>.md and follow it exactly. Plan: <ABS_PLAN_PATH> (read all of it). Repository root: <REPO_ROOT> (read and search it; never edit or write files, never run commands that change files). Return your report as your final message.`
+`You are a fresh, read-only plan reviewer with no conversation history; do not ask questions. Read <SKILL_DIR>/agents/<lens>.md and follow it exactly. Plan: <ABS_PLAN_PATH> (read all of it). Spec: <ABS_SPEC_PATH or none> (read all of it; it is part of the plan; prefix each Scope with plan: or spec:). Repository root: <REPO_ROOT> (read and search it; never edit or write files, never run commands that change files). Return your report as your final message.`
 
 ## 2. Failed reviewers
 An error, timeout or empty reply (or one with neither findings nor `NO FINDINGS`) means the reviewer did not review: retry once, then status `not run`. Never count it as zero findings. All three `not run`: the report says so and the chat line says `plan-review not run`.
@@ -55,7 +56,7 @@ Rules:
 - Context that only a zero-context reviewer needs: ESCALATE, not a fix.
 
 ## 5. Apply
-Never edit the plan in this session (a hook opens revu on every main-session edit of `docs/tasks/plan-*.md`). One fresh subagent (`mid`, medium) gets only the plan path and the report path, with: "Apply exactly the Proposed edit of every PROPOSE FIX finding. Append every ESCALATE finding as a question under `## Open questions` (create it at the end if missing), prefixed with its id. Change nothing else. Return the ids you applied." Write the ids under `## Applied`. A failed or empty reply: retry once, then `## Applied: not run`.
+Never edit the plan in this session (a hook opens revu on every main-session edit of `docs/tasks/plan-*.md`). One fresh subagent (`mid`, medium) gets only the plan path, the spec path and the report path, with: "Apply exactly the Proposed edit of every PROPOSE FIX finding, in the file its Scope names (plan or spec). Append every ESCALATE finding as a question under `## Open questions` in the plan file (create it at the end if missing), prefixed with its id. Change nothing else. Return the ids you applied." Write the ids under `## Applied`. A failed or empty reply: retry once, then `## Applied: not run`.
 
 ## 6. Re-audit (at most once)
 If any Blocker or Major was applied, rerun only the lenses that raised them on the edited plan, writing `round-2.md` (sections 2-3 only, no resolve or apply). Never a third round; what remains goes to the user at the gate.

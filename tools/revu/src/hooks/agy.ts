@@ -253,8 +253,8 @@ export function isPlanFileCandidate(event: AgyPostToolUseEvent): string | null {
     return path;
   }
 
-  // Match docs/tasks/plan-*.md (AGENTS.md Rule of Three convention)
-  if (/(?:^|\/)docs\/tasks\/plan-[^/]+\.md$/i.test(path)) {
+  // Match docs/tasks/plan-*.md (AGENTS.md Rule of Three convention); the spec (plan-*.spec.md) is never a plan
+  if (/(?:^|\/)docs\/tasks\/plan-[^/]+\.md$/i.test(path) && !/\.spec\.md$/i.test(path)) {
     return path;
   }
 
