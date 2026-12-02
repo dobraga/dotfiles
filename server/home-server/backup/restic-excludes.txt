@@ -1,0 +1,6 @@
+.config/restic
+.cache
+Cache
+Code Cache
+GPUCache
+Service Worker/CacheStorage

@@ -1,0 +1,11 @@
+[Unit]
+Description=Set CPU governor to powersave and EPP to balance_power (amd-pstate)
+Documentation=file:///etc/default/home-server-power
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/cpu-power.sh
+
+[Install]
+WantedBy=multi-user.target
