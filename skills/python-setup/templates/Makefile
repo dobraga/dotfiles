@@ -5,13 +5,13 @@ dev:
 	uv run prek install
 
 lint:
-	uv run ruff format --check && uv run ruff check && uv run ty check src/
+	uv run task lint && uv run ty check src/
 
 format:
-	uv run ruff format .
+	uv run task format
 
 test:
-	uv run pytest
+	uv run task test
 
 build:
 	uv build

@@ -90,5 +90,6 @@ Use the template in `../templates/Makefile`. Key targets:
 - [ ] `taskipy` tasks configured (`lint`, `format`, `test`) — delegate to `/python-tests`
 - [ ] Coverage minimum set (80%+)
 - [ ] `uv.lock` committed
-- [ ] `prek install` run (git hooks active)
+- [ ] `prek install` run (git hooks active) and a staged fake secret is blocked
+- [ ] CI runs `scripts/scan_secrets.sh` (from `templates/scan_secrets.sh`) on the PR diff
 - [ ] Code standards from `.claude/rules/python.md` applied

@@ -6,7 +6,7 @@ default_language_version:
 repos:
   # Ruff - linting and formatting
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.11.2  # https://github.com/astral-sh/ruff-pre-commit/releases
+    rev: v0.17.6  # https://github.com/astral-sh/ruff-pre-commit/releases
     hooks:
       - id: ruff
         args: [--fix]
@@ -32,15 +32,14 @@ repos:
         pass_filenames: false
 
   # Shell script linting
-  - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.10.0  # https://github.com/koalaman/shellcheck-precommit/tags
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1  # https://github.com/shellcheck-py/shellcheck-py/tags
     hooks:
       - id: shellcheck
         args: [--severity=error]
 
-  # Secret detection
-  - repo: https://github.com/Yelp/detect-secrets
-    rev: v1.5.0  # https://github.com/Yelp/detect-secrets/releases
+  # Secret detection (scans the staged diff only; CI runs templates/scan_secrets.sh on the PR diff)
+  - repo: https://github.com/betterleaks/betterleaks
+    rev: v2.0.0-rc.16  # https://github.com/betterleaks/betterleaks/releases
     hooks:
-      - id: detect-secrets
-        args: [--baseline, .secrets.baseline]
+      - id: betterleaks

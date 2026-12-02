@@ -42,7 +42,7 @@ Documentation = "https://myproject.readthedocs.io"
 Repository = "https://github.com/org/myproject"
 
 [build-system]
-requires = ["uv_build>=0.9,<1"]  # Use latest 0.x; check https://pypi.org/project/uv-build/
+requires = ["uv_build>=0.13.12,<0.14"]  # pre-1.0: the minor is the breaking boundary; check https://pypi.org/project/uv-build/
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -144,7 +144,7 @@ Build backend configuration. Use `uv_build` for most projects:
 
 ```toml
 [build-system]
-requires = ["uv_build>=0.9,<1"]  # Use latest 0.x; check https://pypi.org/project/uv-build/
+requires = ["uv_build>=0.13.12,<0.14"]  # pre-1.0: the minor is the breaking boundary; check https://pypi.org/project/uv-build/
 build-backend = "uv_build"
 ```
 

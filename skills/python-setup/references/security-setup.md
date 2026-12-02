@@ -11,9 +11,10 @@ Install these tools before running the quick setup commands below.
 Pre-commit hooks auto-install tools when run via prek. For manual CLI usage:
 
 ```bash
-uv tool install detect-secrets
 uv tool install zizmor
 ```
+
+The secret scanner (betterleaks) is built by prek from its hook repo; no manual install.
 
 
 ## Quick Setup
@@ -22,10 +23,7 @@ uv tool install zizmor
 # 1. Install security hooks
 prek install
 
-# 2. Initialize secrets baseline
-detect-secrets scan > .secrets.baseline
-
-# 3. Audit existing workflows
+# 2. Audit existing workflows
 zizmor .github/workflows/
 ```
 
@@ -35,7 +33,7 @@ See [templates/pre-commit-config.yaml](../templates/pre-commit-config.yaml) for 
 
 | Tool | Runs | Catches |
 |------|------|---------|
-| **detect-secrets** | pre-commit | Leaked API keys, passwords, tokens |
+| **betterleaks** | pre-commit (staged diff), CI (PR diff) | Leaked API keys, passwords, tokens |
 | **zizmor** | pre-commit, CI | Workflow security issues, excessive permissions |
 | **pip-audit** | CI, manual | Known CVEs in dependencies |
 
@@ -43,40 +41,26 @@ See [templates/pre-commit-config.yaml](../templates/pre-commit-config.yaml) for 
 
 These run locally before each commit via prek.
 
-### detect-secrets - Secret Detection
+### betterleaks - Secret Detection
 
-Prevents accidentally committing API keys, passwords, and tokens.
+Prevents committing API keys, passwords and tokens. No baseline file: a false positive is marked on its line.
 
 ```yaml
-- repo: https://github.com/Yelp/detect-secrets
-  rev: <latest>  # https://github.com/Yelp/detect-secrets/releases
+- repo: https://github.com/betterleaks/betterleaks
+  rev: v2.0.0-rc.16  # https://github.com/betterleaks/betterleaks/releases
   hooks:
-    - id: detect-secrets
-      args: [--baseline, .secrets.baseline]
+    - id: betterleaks
 ```
 
-**First-time setup:**
+The hook runs `git diff --cached | betterleaks stdin --git-diff`, so it sees only staged changes:
+`prek run --all-files` and an empty stage scan nothing. Guard CI with `templates/scan_secrets.sh`, which scans
+the diff of the pull request (binary pinned by version and SHA-256; update both together).
 
-```bash
-# Generate baseline of existing "secrets" (false positives to ignore)
-detect-secrets scan > .secrets.baseline
+**Test it once:** stage a file with a fake key (`aws_key = "AKIAIOSFODNN7ABCDEFG"`), run `git commit`, and
+confirm the commit is blocked. The git hook exists only after `prek install`.
 
-# Review the baseline - ensure no real secrets
-cat .secrets.baseline
-
-# Commit the baseline
-git add .secrets.baseline
-```
-
-**When hook fails:**
-
-```bash
-# View the finding (non-interactive)
-detect-secrets audit --report .secrets.baseline
-```
-
-If false positive: update baseline with `detect-secrets scan --update .secrets.baseline`
-If real secret: remove from code and rotate the credential.
+**When the hook fails:** if it is a false positive, add `# betterleaks:allow` on that line (or the language's
+comment form). If it is a real secret, remove it from the code and rotate the credential.
 
 ## CI Security
 
