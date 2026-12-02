@@ -4,6 +4,7 @@ in=$(cat)
 [ -n "$(printf '%s' "$in" | jq -r '.agent_id // empty')" ] && exit 0
 f=$(printf '%s' "$in" | jq -r '.tool_input.file_path // empty')
 case "$f" in
+  */docs/tasks/plan-*.spec.md) exit 0 ;;
   */docs/tasks/plan-*.md) ;;
   *) exit 0 ;;
 esac

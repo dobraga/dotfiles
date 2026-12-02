@@ -96,6 +96,16 @@ describe("Antigravity (AGY) plan hooks contract", () => {
         conversationId: "conv-1",
         toolCall: {
           name: "write_file",
+          args: { Path: "/repo/docs/tasks/plan-auth.spec.md" },
+        },
+      })
+    ).toBeNull();
+
+    expect(
+      isPlanFileCandidate({
+        conversationId: "conv-1",
+        toolCall: {
+          name: "write_file",
           args: { Path: "/repo/README.md" },
         },
       })
