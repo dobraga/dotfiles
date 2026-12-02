@@ -1,0 +1,13 @@
+[Unit]
+Description=Google Chrome headless with CDP on loopback (9222)
+
+[Service]
+Slice=browsers.slice
+ExecStartPre=/usr/bin/install -d -m 700 %h/chrome-profile
+ExecStart=/usr/bin/google-chrome-stable --headless=new --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir=%h/chrome-profile --no-first-run --no-default-browser-check --disable-dev-shm-usage
+Restart=always
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

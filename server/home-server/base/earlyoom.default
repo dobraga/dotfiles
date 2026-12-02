@@ -1,0 +1,2 @@
+# server/home-server/base/earlyoom.default -> /etc/default/earlyoom
+EARLYOOM_ARGS="-m 5 -s 10 --avoid '(sshd|systemd|herdr-core)'"

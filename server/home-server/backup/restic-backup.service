@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup restic dos perfis dos navegadores
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/restic/home-server.env
+ExecStart=%h/.local/bin/restic-backup.sh
+TimeoutStartSec=2h
+Nice=10
