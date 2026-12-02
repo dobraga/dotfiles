@@ -45,7 +45,7 @@
     "ctrl-shift-?": "app.help",
     "ctrl-shift-b": "layout.toggle:sidebar",
     "ctrl-shift-n": "space.new",
-    "ctrl-t": "mod.open:dg-new-tab",
+    "ctrl-t": "mod.open:new-chat",
     "ctrl-shift-k": "mod.open:picker",
     "ctrl-shift-f": "mod.open:dg-project-search",
     "ctrl-shift-p": "app.palette",

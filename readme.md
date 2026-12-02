@@ -38,6 +38,27 @@ This will install:
 - Herdr config, custom mods, and [`dobraga/herdr-chat`](https://github.com/dobraga/herdr-chat) (native chat UI for Antigravity, Claude Code, and Codex with unified `Ctrl+T` launcher)
 - Symlinks (`ln`) for `.zshrc`, `.gitconfig`, `starship.toml`, `kitty`, and shared Claude Code & Antigravity config (`skills/`, `rules/`, `hooks/`, `AGENTS.md`, `statusline.py`, `.claude/settings.json`)
 
+### Windows (native, no WSL)
+
+```powershell
+irm https://raw.githubusercontent.com/dobraga/dotfiles/master/bootstrap.ps1 | iex
+# or, from a clone:  pwsh -File install.ps1 [-SkipPackages] [-SkipFont] [-SkipTerminal]
+```
+
+| Linux | Windows |
+|-------|---------|
+| apt / cargo / curl installers | winget (`git`, `pwsh`, starship, uv, jq, ripgrep, bat, eza, bottom, fnm, bun) |
+| zsh + oh-my-zsh (`.zshrc`) | PowerShell + PSReadLine (`windows/profile.ps1`, dot-sourced from `$PROFILE`) |
+| kitty (`kitty/`) | Windows Terminal: FiraCode Nerd Font + Alucard scheme |
+| nvm | fnm |
+| `ln -s` | directory junctions (no admin) + generated files |
+| `~/.claude/settings.json` symlink | **generated** from `.claude/settings.json` (hooks run via Git Bash with explicit `python`/`bash`); re-run `install.ps1` after editing it |
+| `~/.gitconfig` symlink | `~/.gitconfig` `[include]`s `.gitconfig` + `windows/gitconfig` |
+
+Herdr: the app (official Windows installer), config files symlinked (needs Developer Mode, else copied), `herdr-mods` junctioned into `~/.config/herdr-app/mods`, and `herdr-chat` (experimental on Windows). The `herdr-tasks` login service is Linux/macOS-only: run `herdr-tasks daemon` by hand.
+
+Not ported: kitty, karabiner, NVIDIA, Antigravity hooks (skills/rules are shared), rtk.
+
 ### 3. Local environment secrets
 
 Create or link your private `.env` (not tracked in Git) if needed:
