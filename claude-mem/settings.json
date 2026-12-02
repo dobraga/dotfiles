@@ -1,0 +1,6 @@
+{
+  "CLAUDE_MEM_MODEL": "claude-haiku-5-5",
+  "CLAUDE_MEM_PROVIDER": "claude",
+  "CLAUDE_MEM_MAX_CONCURRENT_AGENTS": "2",
+  "CLAUDE_MEM_SKILLS_DISABLED": "agent-cost-report,babysit,backup-setup,build,build-and-release,ccs-align,childhood,cloud-sync,design-is,do,handoff,knowledge-agent,learn-codebase,make-plan,mode-creator,oh-my-issues,pathfinder,release,screenpipe,smart-explore,standup,timeline-report,version-bump,weekly-digests,what-the,wowerpoint"
+}

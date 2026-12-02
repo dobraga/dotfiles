@@ -74,24 +74,32 @@ if command -v claude &>/dev/null; then
   claude plugin install claude-mem@thedotmack 2>/dev/null || true
 fi
 
-# Create dynamic launcher for claude-mem background worker
+# claude-mem hook launcher: the plugin installs its own binary at ~/.local/bin/claude-mem.
+# An old shell wrapper there blocks it (hooks stay inactive), so move it aside first.
 mkdir -p "${HOME}/.local/bin"
-cat << 'EOF' > "${HOME}/.local/bin/claude-mem"
-#!/usr/bin/env bash
-BUN_BIN="${HOME}/.bun/bin/bun"
-if [ ! -x "${BUN_BIN}" ]; then
-  BUN_BIN="$(command -v bun || true)"
+CM_BIN="${HOME}/.local/bin/claude-mem"
+if [ -f "${CM_BIN}" ] && [ "$(head -c2 "${CM_BIN}")" = '#!' ]; then
+  mv "${CM_BIN}" "${CM_BIN}.old-wrapper"
+  echo "  - Moved old claude-mem shell wrapper -> ${CM_BIN}.old-wrapper"
+fi
+if command -v npx &>/dev/null; then
+  echo "  - Installing claude-mem launcher and disabling its telemetry..."
+  npx --yes claude-mem install </dev/null || true
+  npx --yes claude-mem telemetry disable </dev/null || true
 fi
 
-SCRIPT=$(find "${HOME}/.claude/plugins/cache/thedotmack/claude-mem" -name "worker-service.cjs" 2>/dev/null | sort -V | tail -n 1)
-if [ -n "${SCRIPT}" ] && [ -x "${BUN_BIN}" ]; then
-  exec "${BUN_BIN}" "${SCRIPT}" "$@"
-else
-  echo "Error: bun or claude-mem worker-service.cjs not found" >&2
-  exit 1
+# claude-mem settings: merge the chosen keys (claude-mem/settings.json) into the live file,
+# which the worker and its setup wizard also rewrite, so it is never a symlink.
+if [ -d "${HOME}/.claude-mem" ]; then
+  python3 - "${DOTFILES_DIR}/claude-mem/settings.json" "${HOME}/.claude-mem/settings.json" <<'PYEOF' || true
+import json, os, sys
+src, dst = sys.argv[1], sys.argv[2]
+cur = json.load(open(dst)) if os.path.exists(dst) else {}
+cur.update(json.load(open(src)))
+json.dump(cur, open(dst, "w"), indent=2)
+print("  - Merged claude-mem settings into", dst)
+PYEOF
 fi
-EOF
-chmod +x "${HOME}/.local/bin/claude-mem"
 
 # 3. Ensure scripts and hooks are executable
 echo "[+] Setting executable permissions on hooks and statuslines..."
