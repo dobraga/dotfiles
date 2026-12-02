@@ -63,10 +63,10 @@ As opções abaixo são o que o plano pede. Os nomes exatos dos menus dependem d
 3. Global C-state Control: Enabled. **[UNVERIFIED]**
 4. Power Supply Idle Control: Typical Current Idle. Este é o ponto que evita o freeze em idle citado no plano. **[UNVERIFIED]**
 5. ASPM: nativo ou L1 habilitado. **[UNVERIFIED]**
-6. Desabilite, se a placa tiver: Wi-Fi, Bluetooth, áudio onboard e porta serial. **[UNVERIFIED]**
+6. Desabilite, se a placa tiver: Bluetooth, áudio onboard e porta serial. **Mantenha o Wi-Fi habilitado** (decisão do usuário; a placa é ASUS). **[UNVERIFIED]**
 7. Restore on AC Power Loss: Power On, para o servidor voltar sozinho depois de queda de energia. **[UNVERIFIED]**
 
-Confirme se há módulo Wi-Fi/BT onboard e qual chip de rede a placa tem. Isso fecha o Open question 8 e define se o driver de Wi-Fi entra na blacklist (ver R4).
+A placa é ASUS e o Wi-Fi fica ligado: o driver de Wi-Fi **não** entra na blacklist. Confirme o modelo exato (`sudo dmidecode -t baseboard`) e qual chip de rede a placa tem. Isso fecha o Open question 8. Se possível, use também Ethernet: o Wi-Fi oscila mais que cabo em um servidor 24x7 (ver "Wi-Fi" no R4).
 
 ### memtest86+ (4 passes)
 
@@ -338,7 +338,15 @@ sudo reboot
 
 O script instala o powertop, copia `cpu-power.sh`, as units `cpu-power.service` e `powertop-autotune.service`, e a blacklist de rádio e áudio para `/etc/modprobe.d/home-server-blacklist.conf`. Cria `/etc/default/home-server-power` só se ele não existir. Ao alterar a blacklist, roda `update-initramfs -u`.
 
-Antes de rodar, confirme no servidor o driver de Wi-Fi com `lspci -k`. Se o servidor usa só Ethernet, adicione o driver de Wi-Fi à blacklist (`install <modulo> /bin/false`) em `server/home-server/power/blacklist-radios-audio.conf` no repo, e não aqui à mão.
+O Wi-Fi fica ligado, então **não** adicione o driver de Wi-Fi à blacklist. A blacklist atual só tira Bluetooth (`btusb`, `bluetooth`) e áudio onboard; o Wi-Fi, que costuma usar outro módulo (por exemplo `iwlwifi`), continua funcionando. Confirme com `lspci -k` qual driver o Wi-Fi usa e que ele não está na lista.
+
+#### Wi-Fi
+
+O `powertop --auto-tune` e o power save do próprio Wi-Fi podem aumentar a latência do SSH e derrubar a conexão em um servidor 24x7. **[UNVERIFIED]** até o R4:
+
+- Configure o Wi-Fi no `netplan` (`/etc/netplan/*.yaml`, bloco `wifis:` com o SSID e `dhcp4: true`) e reserve um IP fixo para ele no roteador, para o alias `homeserver` não mudar.
+- Se houver quedas ou lentidão, desligue o power save do Wi-Fi: `sudo iw dev <interface> set power_save off` (descubra a interface com `ip -br link`). Para persistir, use uma unit ou o `wifi.powersave` do NetworkManager, se ele estiver instalado.
+- Se o servidor tiver Ethernet e Wi-Fi ao mesmo tempo, o `LAN_CIDR` do `base/install.sh` cobre as duas, porque a regra do ufw é por sub-rede e não por interface.
 
 #### Dispositivos USB (UPS e teclado)
 
@@ -355,7 +363,7 @@ Depois, `sudo systemctl restart powertop-autotune`. Check: `cat /sys/bus/usb/dev
 ```sh
 systemctl is-active powertop-autotune cpu-power    # active, active
 cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor    # powersave
-rfkill list    # vazio, ou tudo bloqueado
+rfkill list    # Wi-Fi (wlan) sem bloqueio; Bluetooth ausente ou bloqueado
 journalctl -k | grep -i 'r8169.*\(link down\|timeout\)'    # sem ocorrências; se houver, ver o plano (ASPM da NIC)
 server/home-server/power/cpu-power.sh --dry-run    # mostra o driver (amd-pstate) sem escrever
 ```
