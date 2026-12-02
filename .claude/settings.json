@@ -189,6 +189,26 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ~/src/herdr-mods/dg-agents/hooks/subagent-state.js"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ~/src/herdr-mods/dg-agents/hooks/subagent-state.js"
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
