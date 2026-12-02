@@ -150,6 +150,14 @@ $entries = @($rawPath -split ';' | Where-Object {
   $_ -and ([Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ne $LocalBin)
 })
 $newPath = (@('%USERPROFILE%\.local\bin') + $entries) -join ';'
+# Git's Unix tools (sh, mkdir, find, awk, readlink...) for Herdr mods that exec them. Appended last
+# so Windows' own commands keep precedence (note: System32\find.exe still shadows Unix find).
+$gitCmd = (Get-Command git -ErrorAction Ignore).Source
+if ($gitCmd) {
+  $gitUsrBin = Join-Path (Split-Path (Split-Path $gitCmd)) 'usr\bin'
+  $listed = $entries | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ieq $gitUsrBin }
+  if ((Test-Path $gitUsrBin) -and -not $listed) { $newPath = "$newPath;$gitUsrBin" }
+}
 if ($newPath -ne $rawPath) {
   New-Item -ItemType Directory -Force -Path $LocalBin | Out-Null
   Set-ItemProperty -Path 'HKCU:\Environment' -Name Path -Value $newPath -Type ExpandString
