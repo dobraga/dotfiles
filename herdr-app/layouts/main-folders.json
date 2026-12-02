@@ -225,6 +225,14 @@
           "role": "commands"
         }
       }
+    },
+    {
+      "id": "session-restore",
+      "edge": "bottom",
+      "align": "end",
+      "content": {
+        "mod": "dg-session-restore"
+      }
     }
   ]
 }
