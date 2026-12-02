@@ -160,6 +160,7 @@ export function renderMarkdownView(toolbarEl, bodyEl) {
     const lang = langFromPath(`x.${rawLang}`) || (rawLang === "typescript" ? "ts" : rawLang === "python" ? "py" : rawLang === "bash" ? "sh" : "");
     if (lang) codeEl.innerHTML = highlightBlock(codeEl.textContent || "", lang);
   });
+  renderMermaid(article);
   applyHighlights(article, appState.data.comments, doc.displayPath);
 
   article.addEventListener("mouseup", () => {
@@ -193,6 +194,34 @@ export function renderMarkdownView(toolbarEl, bodyEl) {
       if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   });
+}
+
+async function renderMermaid(article) {
+  const dark = document.documentElement.dataset.theme !== "light";
+  const blocks = article.querySelectorAll("pre > code.language-mermaid");
+  for (const codeEl of blocks) {
+    const pre = codeEl.parentElement;
+    const code = codeEl.textContent || "";
+    try {
+      const res = await fetch("/api/mermaid", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, dark }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "render failed");
+      if (!pre.isConnected) continue;
+      const box = document.createElement("div");
+      box.className = "md-mermaid";
+      box.innerHTML = data.svg;
+      pre.replaceWith(box);
+    } catch (err) {
+      const note = document.createElement("div");
+      note.className = "md-mermaid-error";
+      note.textContent = `mermaid: ${err.message}`;
+      pre.after(note);
+    }
+  }
 }
 
 function renderSourceLinesView(bodyEl, doc) {

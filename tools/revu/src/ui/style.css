@@ -507,6 +507,26 @@ input[type="text"]:focus {
   font-size: 12.5px;
 }
 
+.md-mermaid {
+  overflow-x: auto;
+  margin: 1em 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.md-mermaid svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.md-mermaid-error {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: -0.6em;
+}
+
 .md-rendered code {
   font-family: var(--font-mono);
   font-size: 0.9em;

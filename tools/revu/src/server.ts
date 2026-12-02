@@ -24,6 +24,7 @@ import type {
 } from "./types.ts";
 
 const UI_DIR = join(import.meta.dir, "ui");
+const mermaidCache = new Map<string, string>();
 
 const STATIC_MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -234,6 +235,34 @@ export function startReviewServer(opts: ReviewServerOptions): ReviewServerHandle
         const body = (await req.json()) as { note?: string };
         saveGeneralNote(state.session.id, String(body.note ?? ""));
         return Response.json({ ok: true });
+      }
+
+      // Mermaid -> SVG via mmdr (Rust, no browser)
+      if (req.method === "POST" && path === "/api/mermaid") {
+        const body = (await req.json()) as { code?: string; dark?: boolean };
+        const code = String(body.code ?? "");
+        const key = `${body.dark ? "d" : "l"}|${code}`;
+        let svg = mermaidCache.get(key);
+        if (!svg) {
+          const bin = Bun.which("mmdr") ?? join(process.env.HOME ?? "", ".cargo/bin/mmdr");
+          if (!existsSync(bin)) return Response.json({ error: "mmdr not found: cargo install mermaid-rs-renderer" }, { status: 501 });
+          const proc = Bun.spawn([bin, "-i", "-", "-e", "svg", "-t", body.dark ? "dark" : "default"], {
+            stdin: new Blob([code]),
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const [out, err, exit] = await Promise.all([
+            new Response(proc.stdout).text(),
+            new Response(proc.stderr).text(),
+            proc.exited,
+          ]);
+          if (exit !== 0 || !out.includes("<svg")) {
+            return Response.json({ error: err.trim().slice(0, 300) || "mmdr failed" }, { status: 422 });
+          }
+          svg = out;
+          mermaidCache.set(key, svg);
+        }
+        return Response.json({ svg });
       }
 
       // Final decision
