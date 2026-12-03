@@ -14,6 +14,7 @@ Reviewers see the plan, not the conversation, so they catch what the author and 
 - Repo root: default `git -C <plan dir> rev-parse --show-toplevel`.
 - Skill dir: the directory holding this SKILL.md (`~/.claude/skills/plan-review` or `~/.gemini/skills/plan-review`).
 - Report path: `${XDG_RUNTIME_DIR:-/tmp}/plan-review/<slug>/round-<n>.md`, `<slug>` = plan file name without `.md` and without a leading `plan-`.
+- Planner tier: the tier the user names, else the tier this session started this plan's planner on (`plan-tasks` section 1: the `model` passed to the planner's Agent call, if that call is still in this conversation); otherwise unknown (never read from `~/.claude/plan-tasks-planner.json`).
 
 ## 0. Guard
 No subagent tool (Claude `Agent`, AGY `invoke_subagent`): print `plan-review not run: a same-context review is not a goldfish review` and stop.
@@ -22,7 +23,7 @@ No subagent tool (Claude `Agent`, AGY `invoke_subagent`): print `plan-review not
 | Lens | File | Tier | Effort | Runs |
 |---|---|---|---|---|
 | comprehension | [agents/comprehension.md](agents/comprehension.md) | cheap | low | always |
-| implementation readiness | [agents/implementation-readiness.md](agents/implementation-readiness.md) | mid | medium | always |
+| implementation readiness | [agents/implementation-readiness.md](agents/implementation-readiness.md) | strong if the planner tier is cheap or mid (the late strong check), else mid | medium | always |
 | zoom-out | [agents/zoom-out.md](agents/zoom-out.md) | mid | medium | if owns has a `Create` outside `docs/` and `tests/`, or a `Modify` on 3+ production files (outside `docs/`, `tests/` and `README*`), or the user asks |
 
 Launch the running lenses in one message. Claude Code: `subagent_type: "Explore"` (it sees neither the conversation nor `CLAUDE.md`/`AGENTS.md`), plus `model` and `effort` mapped from the tier as in `plan-tasks`. AGY: `invoke_subagent` (isolation [UNVERIFIED]). Prompt, verbatim, nothing else added (no conversation, no author justification):
