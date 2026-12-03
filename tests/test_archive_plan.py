@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import subprocess
 import sys
 import tempfile
@@ -11,7 +13,7 @@ SCRIPT = (
 
 
 class ArchivePlan(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
@@ -19,12 +21,14 @@ class ArchivePlan(unittest.TestCase):
         self.tasks.mkdir(parents=True)
         self.months = set()
 
-    def write(self, name, text):
+    def write(self, name: str, text: str) -> Path:
         path = self.tasks / name
         path.write_text(text)
         return path
 
-    def run_script(self, args=None):
+    def run_script(
+        self, args: tuple[str, ...] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         # args=None runs with the default plan path; an empty tuple runs with no path argument.
         if args is None:
             args = ("docs/tasks/plan-foo.md",)
@@ -39,13 +43,13 @@ class ArchivePlan(unittest.TestCase):
         self.months.add(date.today().strftime("%Y-%m"))
         return proc
 
-    def archived(self):
+    def archived(self) -> list[str]:
         archive = self.tasks / "archive"
         if not archive.is_dir():
             return []
         return sorted(p.name for p in archive.iterdir())
 
-    def test_archives_plan_and_spec(self):
+    def test_archives_plan_and_spec(self) -> None:
         self.write("plan-foo.md", "# Plan\n- [x] done\n")
         self.write("plan-foo.spec.md", "# Spec\n")
         proc = self.run_script()
@@ -61,7 +65,7 @@ class ArchivePlan(unittest.TestCase):
         for line in lines:
             self.assertTrue(line.startswith("archived: "), line)
 
-    def test_open_box_in_plan_blocks(self):
+    def test_open_box_in_plan_blocks(self) -> None:
         plan = self.write("plan-foo.md", "# Plan\n\n- [ ] todo\n")
         spec = self.write("plan-foo.spec.md", "# Spec\n")
         proc = self.run_script()
@@ -74,7 +78,7 @@ class ArchivePlan(unittest.TestCase):
         self.assertTrue(spec.exists())
         self.assertFalse((self.tasks / "archive").exists())
 
-    def test_open_box_in_spec_blocks(self):
+    def test_open_box_in_spec_blocks(self) -> None:
         plan = self.write("plan-foo.md", "# Plan\n")
         spec = self.write("plan-foo.spec.md", "# Spec\n  * [ ] later\n")
         proc = self.run_script()
@@ -86,7 +90,7 @@ class ArchivePlan(unittest.TestCase):
         self.assertTrue(plan.exists())
         self.assertTrue(spec.exists())
 
-    def test_plan_without_spec(self):
+    def test_plan_without_spec(self) -> None:
         self.write("plan-foo.md", "# Plan\n")
         proc = self.run_script()
         self.assertEqual(proc.returncode, 0)
@@ -95,14 +99,14 @@ class ArchivePlan(unittest.TestCase):
             [[f"{m}-foo.md"] for m in self.months],
         )
 
-    def test_box_inside_fence_ignored(self):
+    def test_box_inside_fence_ignored(self) -> None:
         self.write("plan-foo.md", "# Plan\n```\n- [ ] in fence\n```\n")
         self.write("plan-foo.spec.md", "# Spec\n")
         proc = self.run_script()
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(len(self.archived()), 2)
 
-    def test_box_after_fence_blocks(self):
+    def test_box_after_fence_blocks(self) -> None:
         plan = self.write(
             "plan-foo.md", "# Plan\n```\n- [ ] in fence\n```\n- [ ] after\n"
         )
@@ -116,7 +120,7 @@ class ArchivePlan(unittest.TestCase):
         self.assertTrue(plan.exists())
         self.assertTrue(spec.exists())
 
-    def test_target_exists_moves_nothing(self):
+    def test_target_exists_moves_nothing(self) -> None:
         plan = self.write("plan-foo.md", "# Plan\n")
         spec = self.write("plan-foo.spec.md", "# Spec\n")
         this_month = date.today()
@@ -131,7 +135,7 @@ class ArchivePlan(unittest.TestCase):
         self.assertTrue(plan.exists())
         self.assertTrue(spec.exists())
 
-    def test_bad_input(self):
+    def test_bad_input(self) -> None:
         cases = [
             ((), "usage:"),
             (("docs/tasks/plan-foo.spec.md",), "error: pass"),
@@ -148,7 +152,7 @@ class ArchivePlan(unittest.TestCase):
                 self.assertIn(expected, proc.stdout)
                 self.assertEqual(sorted(p.name for p in self.tasks.iterdir()), before)
 
-    def test_missing_plan_current_behaviour(self):
+    def test_missing_plan_current_behaviour(self) -> None:
         """Pins plan Open question 1: a missing plan exits 0 with no output."""
         proc = self.run_script()
         self.assertEqual(proc.returncode, 0)
@@ -157,7 +161,7 @@ class ArchivePlan(unittest.TestCase):
         self.assertTrue(archive.is_dir())
         self.assertEqual(list(archive.iterdir()), [])
 
-    def test_orphan_spec_current_behaviour(self):
+    def test_orphan_spec_current_behaviour(self) -> None:
         """Pins plan Open question 1: a spec whose plan is gone is archived alone."""
         self.write("plan-foo.spec.md", "# Spec\n")
         proc = self.run_script()
