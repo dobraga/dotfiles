@@ -167,17 +167,7 @@ docstring-code-line-length = 80
 
 ## Type Checking
 
-Ruff does NOT do type checking. Use **ty** (from Astral, the same team behind ruff and uv):
-
-```bash
-# Add ty to dev dependencies
-uv add --group dev ty
-
-# Run type checking
-uv run ty check src/
-```
-
-ty is significantly faster than mypy or pyright and integrates well with the modern Python toolchain.
+Ruff does NOT do type checking, and this setup adds none by default (a per-edit checker was too slow and noisy). Add one per project if you need it.
 
 ## CI Configuration
 

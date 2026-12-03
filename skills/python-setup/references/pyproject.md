@@ -46,7 +46,7 @@ requires = ["uv_build>=0.13.12,<0.14"]  # pre-1.0: the minor is the breaking bou
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["ruff", "ty"]
+dev = ["ruff"]
 test = ["pytest", "pytest-cov", "hypothesis"]
 docs = ["sphinx", "myst-parser"]
 
@@ -166,7 +166,7 @@ Development dependencies (PEP 735). Unlike optional-dependencies, these are NOT 
 ```toml
 [dependency-groups]
 dev = [{include-group = "lint"}, {include-group = "test"}, {include-group = "audit"}]
-lint = ["ruff", "ty"]
+lint = ["ruff"]
 test = ["pytest", "pytest-cov"]
 audit = ["pip-audit"]
 docs = ["sphinx", "myst-parser"]
@@ -216,7 +216,7 @@ dependencies = []  # Minimal runtime deps
 async = ["httpx"]
 
 [dependency-groups]
-dev = ["ruff", "ty"]
+dev = ["ruff"]
 test = ["pytest", "pytest-cov"]
 ```
 
@@ -234,7 +234,7 @@ dependencies = [
 myapp = "myapp.main:run"
 
 [dependency-groups]
-dev = ["ruff", "ty", "pytest"]
+dev = ["ruff", "pytest"]
 ```
 
 ### CLI Tool
@@ -250,5 +250,5 @@ dependencies = [
 mytool = "mytool.cli:app"
 
 [dependency-groups]
-dev = ["ruff", "ty", "pytest"]
+dev = ["ruff", "pytest"]
 ```

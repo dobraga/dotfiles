@@ -7,7 +7,6 @@ dependencies = []
 [project.optional-dependencies]
 dev = [
     "ruff>=0.4",
-    "ty>=1.0",
     "pip-audit>=2.10",
     "taskipy>=1.14",
 ]
@@ -48,13 +47,3 @@ exclude_lines = [
     "pass",
     "raise.*",
 ]
-
-[tool.ty.terminal]
-error-on-warning = true
-
-[tool.ty.environment]
-python-version = "3.11"
-
-[tool.ty.rules]
-possibly-unresolved-reference = "error"
-unused-ignore-comment         = "warn"

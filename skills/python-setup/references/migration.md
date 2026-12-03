@@ -52,5 +52,3 @@ Then:
 
 1. Remove mypy/pyright via `uv remove`
 2. Delete `mypy.ini`, `pyrightconfig.json`, or `[tool.mypy]`/`[tool.pyright]` sections
-3. Add ty: `uv add --group dev ty`
-4. Run `uv run ty check src/`

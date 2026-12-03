@@ -5,7 +5,7 @@ dev:
 	uv run prek install
 
 lint:
-	uv run task lint && uv run ty check src/
+	uv run task lint
 
 format:
 	uv run task format

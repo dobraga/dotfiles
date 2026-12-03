@@ -40,7 +40,6 @@ __pycache__/
 
 # Tools
 .ruff_cache/
-.ty/
 
 # uv (for libraries only - apps should commit uv.lock)
 # uv.lock
@@ -80,33 +79,6 @@ uv run ruff check --select=ERA --fix .
 - [ ] Pin GitHub Actions to SHA hashes
 - [ ] Set up security tooling (see [security-setup.md](./security-setup.md))
 
-## Gradual ty Adoption
-
-For legacy codebases with many type errors, start lenient:
-
-```toml
-[tool.ty.terminal]
-error-on-warning = true
-
-[tool.ty.environment]
-python-version = "3.11"
-
-[tool.ty.rules]
-# Start with these ignored for legacy codebases
-possibly-missing-attribute = "ignore"
-unresolved-import = "ignore"
-invalid-argument-type = "ignore"
-not-subscriptable = "ignore"
-unresolved-attribute = "ignore"
-```
-
-Remove rules as you fix errors. Track progress:
-
-```bash
-# Count remaining issues
-uv run ty check src/ 2>&1 | grep -c "error"
-```
-
 ## Supply Chain Security
 
 - [ ] Add pip-audit to dependency groups
@@ -126,9 +98,6 @@ uv sync --all-groups
 # Run linting
 uv run ruff check .
 uv run ruff format --check .
-
-# Run type checking
-uv run ty check src/
 
 # Run tests
 uv run pytest

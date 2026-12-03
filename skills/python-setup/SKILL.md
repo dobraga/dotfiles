@@ -26,7 +26,7 @@ uv init myproject             # internal/app (no build)
 
 ```bash
 uv add requests
-uv add --group dev ruff ty pip-audit taskipy
+uv add --group dev ruff pip-audit taskipy
 uv add --group test pytest pytest-cov hypothesis
 ```
 
@@ -74,11 +74,9 @@ Use the template in `../templates/Makefile`. Key targets:
 | `source .venv/bin/activate` | `uv run <cmd>` |
 | `[project.optional-dependencies]` for dev | `[dependency-groups]` (PEP 735) |
 | `requirements.txt` | `pyproject.toml` + `uv.lock` |
-| `mypy` / `pyright` | `ty` |
 | `black` / `isort` / `flake8` | `ruff` |
 | `pre-commit` | `prek` |
 | `Poetry` | `uv` |
-| `[tool.ty]` python-version | `[tool.ty.environment]` python-version |
 
 ---
 
@@ -86,7 +84,7 @@ Use the template in `../templates/Makefile`. Key targets:
 
 - [ ] `src/` layout used
 - [ ] `requires-python = ">=3.11"`
-- [ ] `ruff` + `ty` configured
+- [ ] `ruff` configured
 - [ ] `taskipy` tasks configured (`lint`, `format`, `test`) — delegate to `/python-tests`
 - [ ] Coverage minimum set (80%+)
 - [ ] `uv.lock` committed

@@ -21,16 +21,6 @@ repos:
       - id: check-toml
       - id: check-merge-conflict
 
-  # Type checking
-  - repo: local
-    hooks:
-      - id: ty
-        name: ty type check
-        entry: uv run ty check src/
-        language: system
-        types: [python]
-        pass_filenames: false
-
   # Shell script linting
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1  # https://github.com/shellcheck-py/shellcheck-py/tags
