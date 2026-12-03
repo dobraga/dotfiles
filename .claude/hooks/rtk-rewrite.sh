@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# rtk-hook-version: 2
+# rtk-hook-version: 4
 # RTK hook (Claude Code & Antigravity) — rewrites commands to use rtk for token savings.
-# Requires: rtk >= 0.23.0, jq
+# Requires: rtk >= 0.25.0, jq
 #
 # This is a thin delegating hook: all rewrite logic lives in `rtk rewrite`,
 # which is the single source of truth (src/discover/registry.rs).
@@ -37,15 +37,15 @@ if ! command -v rtk &>/dev/null; then
   passthrough
 fi
 
-# Version guard: rtk rewrite was added in 0.23.0.
+# Version guard: rtk rewrite exit-code protocol needs 0.25.0.
 # Older binaries: warn once and exit cleanly (no silent failure).
 RTK_VERSION=$(rtk --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 if [ -n "$RTK_VERSION" ]; then
   MAJOR=$(echo "$RTK_VERSION" | cut -d. -f1)
   MINOR=$(echo "$RTK_VERSION" | cut -d. -f2)
-  # Require >= 0.23.0
-  if [ "$MAJOR" -eq 0 ] && [ "$MINOR" -lt 23 ]; then
-    echo "[rtk] WARNING: rtk $RTK_VERSION is too old (need >= 0.23.0). Upgrade: cargo install rtk" >&2
+  # Require >= 0.25.0
+  if [ "$MAJOR" -eq 0 ] && [ "$MINOR" -lt 25 ]; then
+    echo "[rtk] WARNING: rtk $RTK_VERSION is too old (need >= 0.25.0). Upgrade: cargo install rtk" >&2
     passthrough
   fi
 fi
@@ -60,9 +60,18 @@ if [ -z "$CMD" ]; then
   passthrough
 fi
 
-# Delegate all rewrite logic to the Rust binary.
-# rtk rewrite exits 1 when there's no rewrite — hook passes through silently.
-REWRITTEN=$(rtk rewrite "$CMD" 2>/dev/null) || passthrough
+# Delegate all rewrite logic to the Rust binary (rtk >= 0.25 exit protocol):
+#   0 + stdout  rewrite, an allow rule covers it  -> rewrite and auto-allow
+#   3 + stdout  rewrite, ask rule or no rule      -> rewrite, let the host prompt
+#   1 / 2 / other  no rewrite or deny             -> pass through unchanged
+# Scrub RTK_REWRITE_HOST: it relaxes rtk's approval gate and this hook turns
+# exit 0 into an explicit allow.
+REWRITTEN=$(env -u RTK_REWRITE_HOST rtk rewrite -- "$CMD" 2>/dev/null)
+EXIT_CODE=$?
+case $EXIT_CODE in
+  0 | 3) ;;
+  *) passthrough ;;
+esac
 
 # No change — nothing to do.
 if [ "$CMD" = "$REWRITTEN" ]; then
@@ -84,6 +93,19 @@ fi
 
 ORIGINAL_INPUT=$(jq -c '.tool_input' <<<"$INPUT")
 UPDATED_INPUT=$(jq --arg cmd "$REWRITTEN" '.command = $cmd' <<<"$ORIGINAL_INPUT")
+
+if [ "$EXIT_CODE" -eq 3 ]; then
+  # Ask: rewrite but omit permissionDecision so Claude Code prompts the user.
+  jq -n \
+    --argjson updated "$UPDATED_INPUT" \
+    '{
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "updatedInput": $updated
+      }
+    }'
+  exit 0
+fi
 
 jq -n \
   --argjson updated "$UPDATED_INPUT" \
