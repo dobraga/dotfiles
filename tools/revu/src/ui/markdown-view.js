@@ -208,8 +208,10 @@ async function renderMermaid(article) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code, dark }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "render failed");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        throw new Error(data?.error || (res.status === 404 ? "HTTP 404: /api/mermaid missing, restart revu" : `HTTP ${res.status}`));
+      }
       if (!pre.isConnected) continue;
       const box = document.createElement("div");
       box.className = "md-mermaid";
