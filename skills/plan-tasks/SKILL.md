@@ -13,8 +13,8 @@ description: >-
 ## 1. Write the plan (always via a subagent)
 Pick the planner's tier and effort first. Remembered choice: `~/.claude/plan-tasks-planner.json`, `{"model": "<cheap|mid|strong|xstrong>", "effort": "<low|medium|high>"}`.
 - The user named a tier or effort in the request: use it, then overwrite the file with it.
-- Else the file exists: use it silently and state it in one line ("planner: mid/medium, say so to change").
-- Else (first run): ask once with one AskUserQuestion call holding two separate questions: (1) tier, options cheap/mid/strong/xstrong with their model names, recommend `strong`; (2) effort, options low/medium/high, recommend `high`. Then write the file.
+- Else the file exists: ask with AskUserQuestion, one question: use the saved default (name it, e.g. "strong/high", first option, recommended) or change it for this run. On change, ask the two questions below (tier, effort) and overwrite the file, so the last choice stays the default.
+- Else (first run, or "change" above): ask once with one AskUserQuestion call holding two separate questions: (1) tier, options cheap/mid/strong/xstrong with their model names, recommend `strong`; (2) effort, options low/medium/high, recommend `high`. Then write the file.
 
 Start a subagent on that tier and effort (pass `model` and `effort` explicitly; the session only orchestrates, even if it could plan itself). It writes both `docs/tasks/plan-<slug>.md` and `docs/tasks/plan-<slug>.spec.md`, returns both paths, and does nothing else: it must not ask for approval (the revu hook skips subagents).
 
