@@ -182,30 +182,6 @@ class TestAgyHooks(unittest.TestCase):
             files = list(baseline_dirs[0].iterdir())
             self.assertEqual(len(files), 2)
 
-    def test_graphify_hint(self) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            workspace = Path(tmpdir) / "proj"
-            workspace.mkdir()
-
-            res_absent = _run_hook(
-                "graphify-hint.sh",
-                {"conversationId": "c1", "workspacePaths": [str(workspace)]},
-            )
-            self.assertEqual(res_absent.returncode, 0)
-            self.assertEqual(json.loads(res_absent.stdout), {})
-
-            (workspace / "graphify-out").mkdir()
-            (workspace / "graphify-out" / "graph.json").write_text("{}", encoding="utf-8")
-
-            res_present = _run_hook(
-                "graphify-hint.sh",
-                {"conversationId": "c1", "workspacePaths": [str(workspace)]},
-            )
-            self.assertEqual(res_present.returncode, 0)
-            out = json.loads(res_present.stdout)
-            msg = out["injectSteps"][0]["systemMessage"]["systemMessage"]
-            self.assertIn("graphify query", msg)
-
     def test_agy_check_code_and_flush_feedback_bridge(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir) / "repo"
@@ -452,7 +428,6 @@ class TestAgyHooks(unittest.TestCase):
                     "revu-plan-gate",
                     "rtk-rewrite",
                     "session-baseline",
-                    "graphify-hint",
                     "code-quality",
                     "desktop-notify",
                     "skill-learning",

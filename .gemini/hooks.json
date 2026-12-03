@@ -22,15 +22,6 @@
       }
     ]
   },
-  "graphify-hint": {
-    "SessionStart": [
-      {
-        "type": "command",
-        "command": "~/.gemini/hooks/graphify-hint.sh",
-        "timeout": 5
-      }
-    ]
-  },
   "code-quality": {
     "PostToolUse": [
       {
