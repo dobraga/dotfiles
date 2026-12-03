@@ -15,7 +15,11 @@ Loaded once, this text stays in context: do not invoke plan-tasks again to revie
 ## 1. Write the plan (always via a subagent)
 Planner tier and effort are saved in `~/.claude/plan-tasks-planner.json`, `{"model": "<cheap|mid|strong|xstrong>", "effort": "<low|medium|high>"}`. A tier or effort named in the request wins. Otherwise ask with AskUserQuestion: when the file exists, one question (the saved default, named, e.g. "strong/high", first and recommended, or change it); with no file, or after "change", one call with two questions: tier (cheap/mid/strong/xstrong with their model names, recommend `strong`) and effort (low/medium/high, recommend `high`). Write every new choice to the file.
 
-Start a subagent on that tier and effort (pass `model` and `effort` explicitly; the session only orchestrates, even if it could plan itself). It writes both `docs/tasks/plan-<slug>.md` and `docs/tasks/plan-<slug>.spec.md`, returns both paths, and does nothing else: it must not ask for approval (the revu hook skips subagents).
+Start a subagent on that tier and effort (pass `model` and `effort` explicitly; the session only orchestrates, even if it could plan itself). It writes both `docs/tasks/plan-<slug>.md` and `docs/tasks/plan-<slug>.spec.md`, returns both paths plus one line `explorers: <n>, consult: <yes|no>`, and does nothing else: it must not ask for approval (the revu hook skips subagents).
+
+The planner gathers Context through `cheap`/`low` read-only subagents started in one step, one narrow question each (Claude Code: `subagent_type: "Explore"` with `model` passed, or it runs on the planner's model; AGY: `invoke_subagent`); each returns at most 40 lines of `path:line: <verbatim line>` and a one-line answer. Web research goes to one `mid`/`low` subagent that returns Research rows (source, quote, use). The planner reads a file itself only to confirm a fact a Decision rests on. If a subagent cannot be started (AGY without a per-call tier, or a planner that cannot nest subagents), read the files yourself and report `explorers: 0`.
+
+A `cheap` or `mid` planner, before writing Decisions, consults one `strong`/`high` subagent: a brief of at most 150 lines (goal, findings, candidate decisions as one line each, alternatives, risks, tiers) that asks for objections, missed alternatives and wrong tiers in at most 300 words; the spec's Context records what it took or rejected and why. Not the `/advisor` tool: it is session-wide, has no call cap and re-reads the whole transcript on each call.
 
 The plan has one table, one row per task:
 
@@ -51,4 +55,4 @@ Before the first group, run `python3 -I skills/plan-tasks/verify_plan.py --basel
 - **No silent passes:** a worker that fails, times out or returns an empty report is retried once, then reported `not run`; never count it as ok. Do not report "done" while the verify task or any Todo item is open: run it, or say which items were not run and why.
 
 ## 5. Close the plan
-The verify task (last row) closes the plan. Before it, the orchestrating session writes any deviation (an escalation, a changed check) under `## As built` in the spec; it never edits the plan file (a hook opens revu on main-session edits of it) and commits the result, including the archive renames.
+The verify task (last row) closes the plan. Before it, the orchestrating session writes any deviation (an escalation, a changed check) under `## As built` in the spec, plus one line `Planner: <tier>/<effort>, <tokens> tokens, explorers <n>, consult <yes|no>, plan-review <blockers>/<majors>/<nits> or skipped`; it never edits the plan file (a hook opens revu on main-session edits of it) and commits the result, including the archive renames.
