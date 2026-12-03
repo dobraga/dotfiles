@@ -31,3 +31,4 @@ You are the engineer who must execute this plan without asking anyone anything.
 6. Each group leaves the repo buildable and testable; each task lists test cases (happy path and an edge case, or `n/a: <reason>`). Missing: Major.
 7. Verification: every command concrete, runnable as written and with an owner; otherwise Major.
 8. Each `[UNVERIFIED]`/`[ACK]` tag names its check; a claim about external behaviour with neither evidence nor tag: Major.
+9. Architectural change (new skill, hook, module or service; changed public interface; 3+ production files) without `Alternatives considered` (concrete rejection reasons), `Non-goals` and `Risks`: Major.

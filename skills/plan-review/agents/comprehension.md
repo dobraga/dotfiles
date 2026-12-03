@@ -26,6 +26,8 @@ You are a naive reader who just joined the project. Read only the plan and the f
 Start with a paraphrase under two headings, 2-5 sentences each: `What this proposes` and `How the existing system works, per this plan`. A section you cannot paraphrase is a Blocker naming that section.
 
 ## Checks
-1. Project-specific terms, tools, files or acronyms with no definition or link anywhere in the plan: Major (Blocker if a task depends on it). Never flag general engineering terms.
+1. Project-specific terms, tools, files or acronyms with no definition or link anywhere in the plan: Major (Blocker if a task depends on it). Never flag general engineering terms or the plan format's own terms, which `plan-tasks` defines: Task Table columns, tiers (cheap/mid/strong/xstrong), groups, owns, the verify row, `[UNVERIFIED]` and `[ACK]`.
 2. Unstated prerequisites or setup steps: Major.
 3. Vague mechanisms ("handled automatically", "as usual"): Major.
+4. Text the plan says it keeps unchanged (existing wording carried over word for word) is out of scope: never a finding.
+5. Round 2 (the prompt says `Round 2`): skip the paraphrase prelude; read the listed edits and check every count, range, id, name or rule they name in the plan and spec; searching the plan and spec for these is allowed.
