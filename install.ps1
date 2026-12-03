@@ -146,9 +146,6 @@ function Install-Packages {
       Write-Info 'Installing default Python via uv...'
       uv python install --default --preview-features python-install-default
     }
-    foreach ($tool in @(@{ cmd = 'graphify'; pkg = 'graphifyy' })) {
-      if (-not (Test-Cmd $tool.cmd)) { uv tool install $tool.pkg; if ($LASTEXITCODE) { Write-Note "uv tool install $($tool.pkg) failed" } }
-    }
   }
 
   if (-not $SkipFont) {
@@ -464,7 +461,7 @@ Set-Dotfiles
 # Status
 # ------------------------------------------------------------------------------------------------
 Write-Step 'Checking dependencies...'
-foreach ($c in 'git', 'pwsh', 'starship', 'uv', 'python', 'python3', 'jq', 'rg', 'bat', 'eza', 'btm', 'fnm', 'bun', 'node', 'graphify', 'claude', 'herdr-app', 'hc', 'rtk') {
+foreach ($c in 'git', 'pwsh', 'starship', 'uv', 'python', 'python3', 'jq', 'rg', 'bat', 'eza', 'btm', 'fnm', 'bun', 'node', 'claude', 'herdr-app', 'hc', 'rtk') {
   $cmd = Get-Command $c -ErrorAction Ignore | Select-Object -First 1
   if ($cmd -and $cmd.Source -notmatch 'WindowsApps\\python') { Write-Host "  [ok] $c" -ForegroundColor Green }
   else { Write-Host "  [!] $c not found" -ForegroundColor Yellow }

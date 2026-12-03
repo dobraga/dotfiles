@@ -85,15 +85,6 @@ else
   echo "  [✓] rtk CLI is installed"
 fi
 
-if ! command -v graphify &>/dev/null; then
-  if command -v uv &>/dev/null; then
-    echo "  - Installing graphifyy via uv..."
-    uv tool install graphifyy || true
-  fi
-else
-  echo "  [✓] graphify CLI is installed"
-fi
-
 if command -v uv &>/dev/null; then
   echo "  - Installing browser-use via uv..."
   uv tool install --python 3.12 --upgrade --force browser-use || true
@@ -167,7 +158,7 @@ echo "options hid_apple fnmode=2" | sudo tee /etc/modprobe.d/hid_apple.conf
 
 
 echo "[+] Checking environment dependencies..."
-for cmd in uv jq rtk graphify agy claude bun; do
+for cmd in uv jq rtk agy claude bun; do
   if command -v "$cmd" &>/dev/null; then
     echo "  [✓] $cmd is installed"
   else

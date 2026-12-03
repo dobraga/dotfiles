@@ -36,7 +36,7 @@ This will install:
 - uv (Python package installer)
 - Starship prompt
 - Oh My Zsh with plugins
-- Claude Code CLI, RTK, Graphify, and user MCP servers
+- Claude Code CLI, RTK, and user MCP servers
 - Herdr config, custom mods, and [`dobraga/herdr-chat`](https://github.com/dobraga/herdr-chat) (native chat UI for Antigravity, Claude Code, and Codex with unified `Ctrl+T` launcher)
 - Symlinks (`ln`) for `.zshrc`, `.gitconfig`, `starship.toml`, `kitty`, and shared Claude Code & Antigravity config (`skills/`, `rules/`, `hooks/`, `AGENTS.md`, `statusline.py`, `.claude/settings.json`)
 
@@ -101,7 +101,7 @@ Default branch set to `main`.
 ## Claude Code & Antigravity Integration
 
 Shared configuration (`skills/`, `rules/`, and universal `AGENTS.md`) across Claude Code and Antigravity CLI:
-- `skills/`: Shared workflows and runbooks (e.g. graphify, grill-me, impeccable, python-setup)
+- `skills/`: Shared workflows and runbooks (e.g. grill-me, impeccable, python-setup)
 - `rules/`: Shared coding guidelines (e.g. python.md)
 - `AGENTS.md`: Universal agent instructions natively supported by both Claude Code and Antigravity
 - Statuslines: Dedicated statusline scripts tailored for Claude Code (`.claude/statusline.py`) and Antigravity (`.gemini/statusline.py`)
