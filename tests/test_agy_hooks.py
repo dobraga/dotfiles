@@ -222,7 +222,7 @@ class TestAgyHooks(unittest.TestCase):
             )
 
             bad_py = repo / "bad.py"
-            bad_py.write_text("def broken(x: int) -> str:\n    return x\n", encoding="utf-8")
+            bad_py.write_text("def broken(x=[]):\n    return x\n", encoding="utf-8")
 
             post_bad = _run_hook(
                 "agy-check-code.sh",
@@ -282,7 +282,7 @@ class TestAgyHooks(unittest.TestCase):
             self.assertEqual(json.loads(flush_fixed.stdout), {})
 
             # Failed tool call (error present) skips check
-            bad_py.write_text("def broken(x: int) -> str:\n    return x\n", encoding="utf-8")
+            bad_py.write_text("def broken(x=[]):\n    return x\n", encoding="utf-8")
             post_err = _run_hook(
                 "agy-check-code.sh",
                 {
@@ -348,7 +348,7 @@ class TestAgyHooks(unittest.TestCase):
             )
 
             bad_py = repo / "mod.py"
-            bad_py.write_text("def bad(x: int) -> str:\n    return x\n", encoding="utf-8")
+            bad_py.write_text("def bad(x=[]):\n    return x\n", encoding="utf-8")
 
             # Leave something in the spool and verify stop-check clears it
             _run_hook(
