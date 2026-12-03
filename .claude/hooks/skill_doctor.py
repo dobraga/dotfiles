@@ -7,6 +7,8 @@ Env: HOME (injectable), SKILLS_DIR (same convention as skill_usage.py).
 Herdr checks (tasks, inbox, mod) are warn-only and skipped without ~/.config/herdr-app.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

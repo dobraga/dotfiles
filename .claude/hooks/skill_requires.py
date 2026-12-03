@@ -6,6 +6,8 @@ not checked. Prints one line per missing skill, exit 1 when any is missing.
 Env: SKILLS_DIR (same convention as skill_usage.py).
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re

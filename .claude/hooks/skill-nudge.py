@@ -14,13 +14,17 @@ Env: SKILL_NUDGE=0 disables; SKILL_NUDGE_CALLS (40) tool calls trigger and re-nu
 step; SKILL_NUDGE_CORRECTION_CALLS (10) minimum calls when a correction was typed.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re
 import sys
 import tempfile
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
+
+UTC = timezone.utc
 
 CORRECTION_RE = re.compile(
     r"stop doing|too verbose|don['’]?t|i said|remember this|from now on"

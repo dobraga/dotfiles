@@ -10,6 +10,8 @@ Env: CONTEXT_NUDGE=0 disables; CONTEXT_NUDGE_PCT (65) threshold; CONTEXT_NUDGE_S
 re-nudge step; CONTEXT_NUDGE_DIR overrides the marker dir; HERDR_STATUSLINE_DIR the cache dir.
 """
 
+from __future__ import annotations
+
 import contextlib
 import json
 import os

@@ -22,6 +22,8 @@ SKILL_PROTECT_FILES (":"-separated task files; default
 schedule are "scheduled" and never archived.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -29,8 +31,10 @@ import re
 import shutil
 import sys
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+UTC = timezone.utc
 
 DEFAULT_PINS = ["skill-evolve", "plan-tasks", "revu", "browser-use"]
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
