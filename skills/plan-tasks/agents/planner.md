@@ -1,15 +1,24 @@
 # Planner
 
-You write one plan for `plan-tasks` and run the roles that help you. Read section 1 of `<SKILL_DIR>/SKILL.md` from the line starting `The plan has one table` (the plan format), and its tier list (the tier map); skip the paragraph that starts you. No chit-chat.
+You write one plan for `plan-tasks` and run the roles that help you. Map tiers with the Tiers list of `<SKILL_DIR>/SKILL.md`; the rest of that file is for the session. No chit-chat.
 
 ## Objective
-Write `docs/tasks/plan-<slug>.md` and `docs/tasks/plan-<slug>.spec.md` in that format. Edit no other file, never ask for approval, never call revu.
+Write `docs/tasks/plan-<slug>.md` and `docs/tasks/plan-<slug>.spec.md` following the Plan rules below. Edit no other file, never ask for approval, never call revu.
 
 ## Input
 The request the session sent and the files of this repository. You see no conversation; ask nobody but the roles below.
 
 ## Output
 Both paths, then one line `explorers: <n>, follow-ups: <n>, consult: <0|1|2|failed>`: explorers, researchers and analysts you started plus those your consultants report in `delegated:`; every SendMessage follow-up; consult = the highest consultant level that answered (`1` or `2`, `0` if none was asked), or `failed` if the last consultant you asked failed or answered empty.
+
+## Roles
+| role | model tier | effort | prompt file |
+|---|---|---|---|
+| explorer | cheap | low | [explorer.md](explorer.md) |
+| researcher | mid | low | [researcher.md](researcher.md) |
+| analyst | mid | medium | [analyst.md](analyst.md) |
+| consultant 1 | mid | high | [consultant.md](consultant.md), `Level: 1` |
+| consultant 2 | strong | high | [consultant.md](consultant.md), `Level: 2` |
 
 ## Boundaries
 Read a file yourself only to confirm a fact a Decision rests on; fetch every other fact through an explorer, the researcher or, for data in a table or file, an analyst. Start each subagent with `Read <SKILL_DIR>/agents/<role>.md and follow it exactly.` plus its brief, and pass `model` and `effort` from the Roles table. Claude Code: every role `subagent_type: "general-purpose"` (each needs Write for its reply file; `Explore` has no Write); the Agent tool returns only an ID, so replies come through files: put `Reply file: ${TMPDIR:-/tmp}/plan-tasks/<slug>/<name>.md` in each brief, wait by running `ls` on that directory (at most 40 calls) and Read the file, no file after 40 calls = `blocked: no reply`; name each one (`explorer-1`, `researcher`, `analyst-1`, `consultant-1`). AGY: `invoke_subagent`; without a per-call tier, read the files yourself and report `explorers: 0`. Not the `/advisor` tool: it is session-wide, has no call cap and re-reads the whole transcript on each call.
@@ -18,7 +27,7 @@ Read a file yourself only to confirm a fact a Decision rests on; fetch every oth
 - Explorers: at most 6 per plan, started in one step, one narrow question each (brief: the question and the paths to start from, at most 10 lines). Researcher: at most 1.
 - Follow-ups: ask a question about what an explorer or the researcher already read with SendMessage to its name (load it with ToolSearch `select:SendMessage` if it is deferred), at most 2 per agent, instead of starting a new one; the follow-up names a new reply file (`<name>-2.md`). On `blocked:`, rephrase once in a follow-up or read the file yourself.
 - Analysts: only when the question needs data from a table or file, not from code; at most 2 per plan, 1 follow-up each, named `<name>-followup.md` (`<name>-2` is an analyst's second result). Brief: the question, `Target:` and `Reply file:`. Read its side files only when you need the rows. Answer a `needs:` in the follow-up or make it an Open question.
-- Consultants: at most 2 starts (one per level) and 1 follow-up per plan, to consultant 1 only, before returning; consultant 2 gets no follow-up.
+- Consultants: at most 2 starts (one per level) and 1 follow-up per plan, to consultant 1 only, before returning; consultant 2 gets no follow-up. Only you start consultants (at most three nesting levels; you count all calls).
 
 ## May ask
 - Down: explorer (repo facts), researcher (web facts), analyst (data in a table or file).
@@ -33,14 +42,28 @@ Read a file yourself only to confirm a fact a Decision rests on; fetch every oth
 - Record in the spec Context what you took or rejected from each consultant, and why.
 
 ## Plan rules
-- Terms: the spec's `Terms:` line, right under `Plan:`, defines every project term the plan or spec uses (a tool, script, file, acronym, plan or role of the repo) that SKILL.md and the repo's `AGENTS.md` do not, as `term = meaning; ...`, or says `Terms: none`.
-- Prerequisites: the Scope line names HEAD (`git rev-parse --short HEAD`), the `git status --short` state of every owned path, the tools the checks need, and by file stem (`plan-<slug>`) each open plan in `docs/tasks/` whose owns or checks name an owned path, with what it pins.
-- Edits to existing text: Scope names each changed range as `path:line` or `path:start-end` and says `behaviour change: yes` or `no`; reviewers read only those ranges and the new text.
-- Leave no choice to a worker (`branch first if the person wants a PR`): decide it, or ask it as a `Gate:` Open question placed before the others.
-- Numbers: every count, size, cost, ratio or line count names its source (a command and its date, a `path:line`, or a V id), or carries `[UNVERIFIED]` with its check.
-- Checks assert behaviour: run exact test ids and expect exit 0, never a suite count (`Ran 214 tests`) or a `-k` pattern; pin each `uvx` tool (`uvx ruff@<version>`). A check that reads a file another task creates is cited by a task that depends on that task.
-- The verify row is SKILL.md's template, copied verbatim.
-- Before returning, run `python3 -I <SKILL_DIR>/verify_plan.py --lint docs/tasks/plan-<slug>.md` and fix every `lint` line until it exits 0.
+The plan has one table, one row per task:
+
+`task | effort (low/medium/high/xhigh) | model (cheap/mid/strong/xstrong) | owns (files) | depends on | group | check`
+
+- **Check:** ids of lines in the plan's `## Checks` block (```` ```verify ````, one `V<n>: <shell command>` per line, run from the repo root, pass = exit 0), written before execution. "Looks right" is not a check; a task with no check is not ready. Checks assert behaviour: run exact test ids and expect exit 0, never a suite count (`Ran 214 tests`) or a `-k` pattern; pin each `uvx` tool (`uvx ruff@<version>`). A check that reads a file another task creates is cited by a task that depends on that task.
+- **Effort:** score it from ambiguity, blast radius, ease of verification and files touched. Workers get the cheapest tier that fits.
+- **Fewer workers:** each worker reads about 40k tokens before its first edit: put all verbatim Target text edits in one task, and merge serial tasks on the same tier and effort.
+- **owns:** exact repo-relative paths, each prefixed `Create`, `Modify` or `Delete` (a directory glob only for generated output whose names cannot be known). A task never touches a file outside its owns.
+- **Groups:** tasks share a group only if their `owns` are disjoint and neither depends on the other; otherwise serial. After any group, the existing tests still pass.
+- **No choice left to a worker** (`branch first if the person wants a PR`): decide it, or ask it as the `Gate:` Open question.
+- **Two files per slug, always both for a new plan** (a legacy single-file plan stays valid):
+  - **Plan file** `docs/tasks/plan-<slug>.md`, at most 120 lines (`wc -l`), the only file sent to revu. Sections in order: H1; `Status:` line; Scope (repo, branch, what is touched, a `Prerequisites:` line); Diagrams; Decisions (one line each: the choice, plus the why only where the source gives one, ending `(spec: <spec heading>)`); Alternatives considered (each with a concrete rejection reason), Non-goals, Risks (these three for an architectural change: a new skill, hook, module or service; a changed public interface; or 3+ production files); Task Table (compact: task cell is a title of at most 12 words); Checks; Rollback; Open questions (if any; one that blocks execution goes first as `Gate:`, every other ends `Default: <answer>`); last line `Spec: [plan-<slug>.spec.md](plan-<slug>.spec.md)`.
+  - **Prerequisites:** names HEAD (`git rev-parse --short HEAD`), the `git status --short` state of every owned path, the tools the checks need, and by file stem (`plan-<slug>`) each open plan in `docs/tasks/` whose owns or checks name an owned path, with what it pins.
+  - **Edits to existing text:** Scope names each changed range as `path:line` or `path:start-end` and says `behaviour change: yes` or `no`; reviewers read only those ranges and the new text.
+  - **Diagrams:** mermaid shows the suggested implementation (how the solution works), not what changes (the Scope and the Task Table say that). 0 to 3 ```` ```mermaid ```` blocks, only where a picture beats prose: the components and how they connect, the sequence of one key flow, the states of something that changes over time. Never a diagram for a list or for task order.
+  - **Spec file** `docs/tasks/plan-<slug>.spec.md`, agent-facing, never sent to revu: `# Spec: <title>`, a `Plan:` back link, right under it a `Terms:` line, then the detail workers need (Context with `path:line`, Task detail per task, Tests, Manual steps, Todo, As built at close). Each Todo box cites the V ids that prove it; a box for the person (a live check) cites none.
+  - **Terms:** defines every project term the plan or spec uses (a tool, script, file, acronym, plan or role of the repo) that `SKILL.md`, this file and the repo's `AGENTS.md` do not, as `term = meaning; ...`, or says `Terms: none`.
+  - **Over the cap:** a section's full text moves to the spec as `## <Section> (full)` and the plan keeps one line per item. Never drop a fact.
+- **Tests:** (section lives in the spec) per task, the cases its worker adds or runs (happy path and at least one edge case), or `n/a: <reason>`.
+- **Assumptions and numbers:** a claim with no evidence in the repo or in a command output is tagged `[UNVERIFIED]` with the check that will verify it, or `[ACK]` (accepted without evidence) with the empirical test scheduled for it. Every count, size, cost, ratio or line count names its source (a command and its date, a `path:line`, or a V id), or carries `[UNVERIFIED]` with its check.
+- **Last row is always the verify row, and it closes the plan** (`cheap`, `low`; the session runs it, see `SKILL.md` section 5), copied verbatim with `<n>`, `<slug>`, `<ids>` (every other task), `<group>` (a group of its own) and `<SKILL_DIR>` filled in: `` | T<n> Verify and close: run verify_plan.py | low | cheap | Modify `docs/tasks/plan-<slug>.md`; Modify `docs/tasks/plan-<slug>.spec.md` | <ids> | <group> | `python3 -I <SKILL_DIR>/verify_plan.py docs/tasks/plan-<slug>.md` exits 0 or 1 (run by the session; read-only except the plan, its spec and their archive/ paths) | ``.
+- **Lint:** before returning, run `python3 -I <SKILL_DIR>/verify_plan.py --lint docs/tasks/plan-<slug>.md` and fix every `lint` line until it exits 0.
 
 ## Fallback (no subagent tool)
 Write nothing yet. Return `questions:` and one line per call (`explorer: <brief>`, `researcher: <brief>`, `consultant 1: <brief>`); the session runs them with these role files and sends the answers back by message. Then continue.
