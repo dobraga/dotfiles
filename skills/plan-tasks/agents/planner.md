@@ -17,7 +17,7 @@ Both paths, then one line `explorers: <n>, follow-ups: <n>, consult: <0|1|2|fail
 | explorer | cheap | low | [explorer.md](explorer.md) |
 | researcher | mid | low | [researcher.md](researcher.md) |
 | analyst | mid | medium | [analyst.md](analyst.md) |
-| consultant 1 | mid | high | [consultant.md](consultant.md), `Level: 1` |
+| consultant 1 | strong | medium | [consultant.md](consultant.md), `Level: 1` |
 | consultant 2 | strong | high | [consultant.md](consultant.md), `Level: 2` |
 
 ## Boundaries
