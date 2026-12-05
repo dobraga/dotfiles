@@ -13,7 +13,7 @@ Reviewers see the plan, not the conversation, so they catch what the author and 
 - Spec path: the plan path with .md replaced by .spec.md; when it exists it is part of the plan.
 - Repo root: default `git -C <plan dir> rev-parse --show-toplevel`.
 - Skill dir: the directory holding this SKILL.md (`~/.claude/skills/plan-review` or `~/.gemini/skills/plan-review`).
-- Report path: `${XDG_RUNTIME_DIR:-/tmp}/plan-review/<slug>/round-<n>.md`, `<slug>` = plan file name without `.md` and without a leading `plan-`.
+- Report path: `$HOME/.cache/plan-review/<slug>/round-<n>.md`, `<slug>` = plan file name without `.md` and without a leading `plan-`.
 - Planner tier: the tier the user names, else the tier this session started this plan's planner on (`plan-tasks` section 1: the `model` passed to the planner's Agent call, if that call is still in this conversation); otherwise unknown (never read from `~/.claude/plan-tasks-planner.json`).
 
 ## 0. Guard
@@ -37,24 +37,25 @@ An error, timeout or empty reply (or one with neither findings nor `NO FINDINGS`
 Merge duplicates (same scope, same defect) into one finding that lists every lens and keeps the highest severity. Write it to the report path:
 - `# Plan review: <plan path>`, then `Round: <n> | Previous: <path or none> | Date: <YYYY-MM-DD>`.
 - `## Reviewer Status`: `| Lens | Status | Tier |`, status `completed`, `skipped` or `not run`.
+- `## Escalated`: filled in section 4.
 - `## Paraphrase (comprehension)`: verbatim (round 1 only).
 - `## Blocker`, `## Major`, `## Nit` (`None.` when empty). Each finding is `### B1 <title>` (M1, N1, ...) with `- **Lens:**`, `- **Scope:**`, `- **Finding:**`, `- **Category:**`, then `- **Proposed edit:**` for PROPOSE FIX or `- **Justification:**` for any other category.
-- `## Applied`: finding ids, or `none`.
+- `## Applied`: finding ids, or `none`; then `## Lint`: filled in section 5.
 
 ## 4. Resolve
 The session that ran the review (it holds the user's context) gives each finding exactly one category, written into the report:
 - PROPOSE FIX: valid; give the exact replacement text and where. An edit that adds, removes or renumbers an item (task, check, test, Todo box) also fixes every count or range that names it.
 - CONTEST: wrong; cite evidence the reviewer could read (repo path and symbol or line, or a plan section). "Intentional" or the wish to contest is not evidence.
-- ESCALATE: wrong, but the evidence is outside anything the reviewer could read (a verbal decision, a team convention), or it is context only a zero-context reviewer needs; goes to the user.
+- ESCALATE: wrong, but the evidence is outside anything the reviewer could read (a verbal decision, a team convention), or it is context only a zero-context reviewer needs; goes to the user: add `- <id>: <question> Default: <your recommendation>` under `## Escalated`, or `- Gate <id>: <question>` when no default is safe.
 - DECLINE: a Nit not worth fixing (a Nit may also get PROPOSE FIX).
 
 Never contest a comprehension gap. Never change a severity; if you disagree, CONTEST with the reason.
 
 ## 5. Apply
-Never edit the plan in this session (a hook opens revu on every main-session edit of `docs/tasks/plan-*.md`). One fresh subagent (`cheap`, low) gets only the plan path, the spec path and the report path, with: "Apply exactly the Proposed edit of every PROPOSE FIX finding, in the file its Scope names (plan or spec). Append every ESCALATE finding as a question under `## Open questions` in the plan file (create it at the end if missing), prefixed with its id. Change nothing else. Return the ids you applied." Write the ids under `## Applied`. A failed or empty reply: retry once, then `## Applied: not run`.
+Never edit the plan in this session (a hook opens revu on every main-session edit of `docs/tasks/plan-*.md`). One fresh subagent (`cheap`, low) gets only the plan path, the spec path and the report path, with: "Apply exactly the Proposed edit of every PROPOSE FIX finding, in the file its Scope names (plan or spec). Copy every line under the report's `## Escalated` to `## Open questions` in the plan file (create it just before the last line `Spec:` if missing), `Gate` lines before every other question. Then run `python3 -I <PLAN_TASKS_DIR>/verify_plan.py --lint <plan path>` and fix only the count, id, range, Scope or Prerequisites entry, or question order each `lint` line names; run it once more. Change nothing else. Return the ids you applied and the last lint output." Write the ids under `## Applied` and that output under `## Lint` (`skipped` on exit 2, a legacy plan; `<PLAN_TASKS_DIR>` = `<SKILL_DIR>/../plan-tasks`). A failed or empty reply: retry once, then `## Applied: not run`.
 
 ## 6. Re-check the edits (at most once)
-If any Blocker or Major was applied, run one comprehension reviewer (`cheap`, low) on the edited plan with the section 1 prompt plus: `Round 2: skip the prelude; report only defects in these applied edits or caused by them (a count, range, id, name or rule elsewhere in the plan or spec that no longer matches): <the Proposed edit text of every applied id>.` Write `round-2.md` (sections 2-3, no paraphrase, no resolve or apply). Never a third round; what remains goes to the user at the gate.
+If any Blocker or Major was applied, run round 2 on the edited plan: comprehension (`cheap`, low) always, plus implementation readiness (its section 1 tier, effort medium) when an applied edit changed the Task Table, a `verify` line or Target text; zoom-out never runs in round 2. Each gets the section 1 prompt plus: `Round 2: skip the prelude; report only defects in these applied edits or caused by them (a count, range, id, name or rule elsewhere in the plan or spec that no longer matches): <the Proposed edit text of every applied id>.` Write `round-2.md` (sections 2-3, a lens that did not run is `skipped (round 2)`; no paraphrase, no resolve or apply). Never a third round; what remains goes to the user at the gate.
 
 ## 7. Output
-The chat shows only `plan-review: <path of the last round's report> (open: <n> Blocker, <n> Major)` (open = the last round's Blocker and Major findings that no applied edit fixed and that were not contested; ESCALATEd findings, findings whose edit is `not run`, and every round-2 finding count as open), plus a second line `not run: <lens>, ...` when any reviewer did not run. Never paste findings into the chat.
+The chat shows only `plan-review: <path of the last round's report> (open: <n> Blocker, <n> Major; escalated: <ids or none>)` (open = the last round's Blocker and Major findings that no applied edit fixed and that were not contested; ESCALATEd findings, findings whose edit is `not run`, every round-2 finding and each line left under round 1's `## Lint` count as open), plus a second line `not run: <lens>, ...` when any reviewer did not run. Before printing, check that every escalated id is under the plan's `## Open questions`; if one is missing, run the section 5 subagent once more for those lines only. Never paste findings into the chat.

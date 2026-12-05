@@ -4,12 +4,19 @@
 Usage:
   verify_plan.py --baseline docs/tasks/plan-<slug>.md  (before the first group)
   verify_plan.py docs/tasks/plan-<slug>.md             (the verify row)
+  verify_plan.py --lint docs/tasks/plan-<slug>.md      (read-only plan lint)
 --baseline appends HEAD and `git status` to the spec under `## Baseline`.
 The default mode runs every `V<n>: <command>` line of the plan's ```verify block from
 the repo root (pass = exit 0), lists changed paths outside every task's owns, then ticks
 the spec's open boxes whose cited V ids all passed, sets the plan's Status line and runs
 archive_plan.py. Exit 0 = archived, 1 = open boxes block the archive (listed),
 2 = bad input, 3 = a check failed or a path is outside owns (nothing written).
+--lint writes nothing: exit 0 `lint: clean`, 3 = `lint L<n>: ...` lines, 2 = bad input.
+Rules: L1 verify lines and ids V1..Vn; L2 cited V ids exist; L3 each V id has a row;
+L4 "all N <noun>" counts are true; L5 Scope names every owned path; L6 verify row is
+the template; L7 Prerequisites names overlapping plans; L8 no suite counts, -k or
+unpinned uvx; L9 a check needing a Create path depends on its task; L10 Gate question
+first, others have Default:; L11 spec has Terms:; L12 plan has at most 120 lines.
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ import logging
 import re
 import subprocess
 import sys
+from collections import namedtuple
 from datetime import date
 from pathlib import Path
 
@@ -40,17 +48,19 @@ def main(argv: list[str]) -> int:
     """Run the mode named in argv.
 
     Args:
-        argv: Command line: [--baseline] docs/tasks/plan-<slug>.md.
+        argv: Command line: [--baseline|--lint] docs/tasks/plan-<slug>.md.
 
     Returns:
-        0 archived or baseline recorded, 1 open boxes, 2 bad input, 3 failed checks.
+        0 done or clean, 1 open boxes, 2 bad input, 3 failed checks or lint lines.
     """
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     args = argv[1:]
-    baseline = args[:1] == ["--baseline"]
-    args = args[1:] if baseline else args
+    mode = args[0] if args[:1] in (["--baseline"], ["--lint"]) else ""
+    args = args[1:] if mode else args
     if len(args) != 1:
-        logger.error("usage: verify_plan.py [--baseline] docs/tasks/plan-<slug>.md")
+        logger.error(
+            "usage: verify_plan.py [--baseline|--lint] docs/tasks/plan-<slug>.md"
+        )
         return 2
     plan = Path(args[0]).resolve()
     spec = plan.with_suffix(".spec.md")
@@ -62,12 +72,227 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         root = Path(_git(plan.parent, "rev-parse", "--show-toplevel").strip())
-        if baseline:
+        if mode == "--baseline":
             return _record_baseline(root, spec)
+        if mode == "--lint":
+            return _lint(root, plan, spec)
         return _verify(root, plan, spec)
     except subprocess.CalledProcessError as err:
         logger.error("error: %s failed: %s", " ".join(err.cmd), err.stderr.strip())
         return 2
+
+
+WORDS = "one two three four five six seven eight nine ten eleven twelve".split()  # noqa: SIM905
+_N = rf"(\d+|{'|'.join(WORDS)})"
+COUNT = re.compile(rf"\b(all )?{_N} (Todo boxes|boxes|V checks|checks|tasks)\b", re.IGNORECASE)
+BOX = re.compile(r"^\s*[-*] \[[ x]\]")
+COLUMNS = ("task", "effort", "model", "owns", "depends on", "group", "check")
+VERIFY_CHECK = (
+    "`python3 -I {dir}/verify_plan.py {plan}` exits 0 or 1 (run by the session; "
+    "read-only except the plan, its spec and their archive/ paths)"
+)
+L8_BAD = (
+    (r"Ran \d+ test", "greps a suite count (`Ran <n> test`)"),
+    (r"(?=.*(?:unittest|pytest))(?=.*(?<![\w-])-k(?![\w-]))", "uses a -k filter"),
+    (r"^(?!.*(?:@|==)).*uvx", "runs uvx without a pinned version"),
+)
+_Ctx = namedtuple("_Ctx", "plan rel plan_text spec_text rows checks")
+
+
+def _lint(root: Path, plan: Path, spec: Path) -> int:
+    """Print one `lint L<n>: ...` line per problem of the plan and spec."""
+    plan_text, spec_text = plan.read_text(), spec.read_text()
+    rows = _table(plan_text)
+    if VERIFY_BLOCK.search(plan_text) is None or not rows:
+        logger.error("error: legacy plan: needs a ```verify block and a Task Table")
+        return 2
+    rel = (plan.relative_to(root).as_posix(), spec.relative_to(root).as_posix())
+    ctx = _Ctx(plan, rel, plan_text, spec_text, rows, _checks(plan_text))
+    rules = (_l1, _l2, _l3, _l4, _l5, _l6, _l7, _l8, _l9, _l10, _l11, _l12)
+    problems = [line for rule in rules for line in rule(ctx)]
+    for line in problems or ["lint: clean"]:
+        logger.info(line)
+    return 3 if problems else 0
+
+
+def _table(plan_text: str) -> list[dict[str, str]]:
+    """Return the Task Table rows as dicts by header name (+ `id`); [] if none."""
+    lines = plan_text.splitlines()
+    start = next((i for i, line in enumerate(lines) if TABLE_HEADER.match(line)), None)
+    if start is None:
+        return []
+    cols = [c.strip().lower() for c in lines[start].strip().strip("|").split("|")]
+    header = [next((n for n in COLUMNS if c.startswith(n)), c) for c in cols]
+    rows = []
+    for line in lines[start + 1 :]:
+        if not line.startswith("|"):
+            break
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not set(cells[0]) <= set("-: "):
+            row = dict.fromkeys(COLUMNS, "") | dict(zip(header, cells, strict=False))
+            row["id"] = (re.match(r"T\d+", row["task"]) or [""])[0]
+            rows.append(row)
+    return rows
+
+
+def _prose(text: str) -> str:
+    """Return the text outside ``` fenced lines, inline code spans removed."""
+    text = re.sub(r"^\s*```.*?(?:^\s*```.*$|\Z)", "", text, flags=re.MULTILINE | re.DOTALL)
+    return re.sub(r"`[^`\n]*`", "", text)
+
+
+def _section(text: str, heading: str) -> str | None:
+    """Return the body of `## <heading>` up to the next `## `, or None."""
+    match = re.search(rf"^## {heading}\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    return match.group(1) if match else None
+
+
+def _entries(cell: str) -> list[tuple[str, str]]:
+    """Return (verb, path) for each backticked path of an owns cell."""
+    return [
+        (part.split()[0], path)
+        for part in re.split(r"(?=\b(?:Create|Modify|Delete)\b)", cell)
+        if part.strip()
+        for path in re.findall(r"`([^`]+)`", part)
+    ]
+
+
+def _l1(c: _Ctx) -> list[str]:
+    block = VERIFY_BLOCK.search(c.plan_text).group(1)  # type: ignore[union-attr]
+    bad = [x for x in block.splitlines() if x.strip() and not CHECK.match(x)]
+    out = [f"lint L1: not a `V<n>: <command>` line: {x[:40]}" for x in bad]
+    ids = [vid for vid, _ in c.checks]
+    if ids != [f"V{n}" for n in range(1, len(ids) + 1)]:
+        out.append(f"lint L1: verify ids {', '.join(ids)} are not V1..V{len(ids)}")
+    return out
+
+
+def _l2(c: _Ctx) -> list[str]:
+    known = {vid for vid, _ in c.checks}
+    return [
+        f"lint L2: {vid} cited in the {name} is not in the verify block"
+        for name, text in (("plan", c.plan_text), ("spec", c.spec_text))
+        for vid in sorted(_ids(_prose(text)) - known)
+    ]
+
+
+def _l3(c: _Ctx) -> list[str]:
+    cited = set().union(*(_ids(row["check"]) for row in c.rows[:-1]))
+    return [f"lint L3: {v} is cited by no row" for v, _ in c.checks if v not in cited]
+
+
+def _l4(c: _Ctx) -> list[str]:
+    boxes = sum(bool(BOX.match(x)) for x in _prose(c.spec_text).splitlines())
+    actual = {"box": boxes, "check": len(c.checks), "task": len(c.rows)}
+    out = []
+    for m in COUNT.finditer(_prose(c.plan_text) + "\n" + _prose(c.spec_text)):
+        if m[1] or m[3].lower() in ("todo boxes", "v checks"):
+            said = int(m[2]) if m[2].isdigit() else WORDS.index(m[2].lower()) + 1
+            kind = next(k for k in actual if k in m[3].lower())
+            if said != actual[kind]:
+                out.append(f"lint L4: '{m[0]}' but there are {actual[kind]} {kind}s")
+    return out
+
+
+def _l5(c: _Ctx) -> list[str]:
+    scope = _section(c.plan_text, "Scope") or ""
+    braces = re.findall(r"`([^`{]*)\{([^{}`]*)\}([^`]*)`", scope)
+    scope += "\n" + "\n".join(
+        f"{a}{x}{z}" for a, xs, z in braces for x in xs.split(",")
+    )
+    paths = [p for r in c.rows[:-1] for _, p in _entries(r["owns"]) if "*" not in p]
+    return [
+        f"lint L5: Scope does not name {p}"
+        for p in dict.fromkeys(paths)
+        if p not in scope and p.rsplit("/", 1)[-1] not in scope
+    ]
+
+
+def _l6(c: _Ctx) -> list[str]:
+    row, others = c.rows[-1], c.rows[:-1]
+    check = re.escape(VERIFY_CHECK.format(dir="DIR", plan=c.rel[0]))
+    want = {
+        "task": r"T\d+ Verify and close: run verify_plan\.py",
+        "effort": "low",
+        "model": "cheap",
+        "owns": re.escape(f"Modify `{c.rel[0]}`; Modify `{c.rel[1]}`"),
+        "depends on": re.escape(", ".join(r["id"] for r in others)),
+        "check": check.replace("DIR", r"[^\s`]+"),
+    }
+    out = [
+        f"lint L6: verify row {col} is '{row[col]}', not the template"
+        for col, rx in want.items()
+        if not re.fullmatch(rx, row[col])
+    ]
+    if any(r["group"] == row["group"] for r in others):
+        out.append(f"lint L6: verify row group {row['group']} is used by another row")
+    return out
+
+
+def _l7(c: _Ctx) -> list[str]:
+    mine = {p for r in c.rows[:-1] for _, p in _entries(r["owns"])}
+    line = " ".join(x for x in c.plan_text.splitlines() if "Prerequisites:" in x)
+    out = [] if line else ["lint L7: the plan has no Prerequisites: line"]
+    for other in sorted(c.plan.parent.glob("plan-*.md")):
+        if other == c.plan or other.name.endswith(".spec.md"):
+            continue
+        text = other.read_text()
+        block = VERIFY_BLOCK.search(text)
+        tokens = re.split(r"""[\s'"`;&|()<>=,]+""", block[1] if block else "")
+        shared = sorted(mine & {*tokens, *_owns(text)})
+        stem = re.escape(other.stem)
+        if shared and not re.search(rf"(?<![\w-]){stem}(?![\w-])", line):
+            out.append(
+                f"lint L7: Prerequisites: omits {other.stem} (shares {shared[0]})"
+            )
+    return out
+
+
+def _l8(c: _Ctx) -> list[str]:
+    bad = ((v, why) for v, cmd in c.checks for rx, why in L8_BAD if re.search(rx, cmd))
+    return [f"lint L8: {v} {why}" for v, why in bad]
+
+
+def _l9(c: _Ctx) -> list[str]:
+    deps = {r["id"]: set(re.findall(r"T\d+", r["depends on"])) for r in c.rows}
+    command, out = dict(c.checks), []
+    creates = {
+        r["id"]: [p for v, p in _entries(r["owns"]) if v == "Create"]
+        for r in c.rows[:-1]
+    }
+    for row in c.rows[:-1]:
+        reach = set(deps[row["id"]])
+        while new := {d for t in reach for d in deps.get(t, ())} - reach:
+            reach |= new
+        cmds = " ".join(command.get(vid, "") for vid in _ids(row["check"]))
+        out += [
+            f"lint L9: {row['id']} checks a path {t} creates, without depending on it"
+            for t, paths in creates.items()
+            if t != row["id"] and t not in reach and any(p in cmds for p in paths)
+        ]
+    return out
+
+
+def _l10(c: _Ctx) -> list[str]:
+    body = _section(c.plan_text, "Open questions") or ""
+    out = []
+    for i, item in enumerate(re.findall(r"^- (.*)$", body, re.MULTILINE)):
+        gate = item.removeprefix("**").startswith("Gate")
+        if gate and i:
+            out.append(f"lint L10: Gate item is not first: {item[:40]}")
+        elif not gate and "Default:" not in item:
+            out.append(f"lint L10: no Default: in {item[:40]}")
+    return out
+
+
+def _l11(c: _Ctx) -> list[str]:
+    missing = "\nTerms: " not in "\n" + c.spec_text
+    return ["lint L11: the spec has no `Terms: ` line"] * missing
+
+
+def _l12(c: _Ctx) -> list[str]:
+    n = c.plan_text.count("\n")
+    return [f"lint L12: the plan has {n} lines (max 120)"] * (n > 120)
 
 
 def _record_baseline(root: Path, spec: Path) -> int:
@@ -192,24 +417,7 @@ def _outside_owns(
 
 def _owns(plan_text: str) -> list[str]:
     """Return every backticked path in the owns column of the Task Table."""
-    lines = plan_text.splitlines()
-    start = next((i for i, line in enumerate(lines) if TABLE_HEADER.match(line)), None)
-    if start is None:
-        return []
-    header = [
-        cell.strip().lower() for cell in lines[start].strip().strip("|").split("|")
-    ]
-    col = next((i for i, cell in enumerate(header) if cell.startswith("owns")), None)
-    if col is None:
-        return []
-    paths = []
-    for line in lines[start + 1 :]:
-        if not line.startswith("|"):
-            break
-        cells = line.strip().strip("|").split("|")
-        if len(cells) > col and not set(cells[0].strip()) <= set("-: "):
-            paths += re.findall(r"`([^`]+)`", cells[col])
-    return paths
+    return [p for row in _table(plan_text) for _, p in _entries(row["owns"])]
 
 
 def _tick(spec_text: str, passed: set[str]) -> str:

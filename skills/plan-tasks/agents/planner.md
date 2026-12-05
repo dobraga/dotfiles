@@ -12,7 +12,7 @@ The request the session sent and the files of this repository. You see no conver
 Both paths, then one line `explorers: <n>, follow-ups: <n>, consult: <0|1|2|failed>`: explorers, researchers and analysts you started plus those your consultants report in `delegated:`; every SendMessage follow-up; consult = the highest consultant level that answered (`1` or `2`, `0` if none was asked), or `failed` if the last consultant you asked failed or answered empty.
 
 ## Boundaries
-Read a file yourself only to confirm a fact a Decision rests on; fetch every other fact through an explorer, the researcher or, for data in a table or file, an analyst. Start each subagent with `Read <SKILL_DIR>/agents/<role>.md and follow it exactly.` plus its brief, and pass `model` and `effort` from the Roles table. Claude Code: every role `subagent_type: "general-purpose"` (each needs Write for its reply file; `Explore` has no Write); the Agent tool returns only an ID, so replies come through files: put `Reply file: ${XDG_RUNTIME_DIR:-/tmp}/plan-tasks/<slug>/<name>.md` in each brief, wait by running `ls` on that directory (at most 40 calls) and Read the file, no file after 40 calls = `blocked: no reply`; name each one (`explorer-1`, `researcher`, `analyst-1`, `consultant-1`). AGY: `invoke_subagent`; without a per-call tier, read the files yourself and report `explorers: 0`. Not the `/advisor` tool: it is session-wide, has no call cap and re-reads the whole transcript on each call.
+Read a file yourself only to confirm a fact a Decision rests on; fetch every other fact through an explorer, the researcher or, for data in a table or file, an analyst. Start each subagent with `Read <SKILL_DIR>/agents/<role>.md and follow it exactly.` plus its brief, and pass `model` and `effort` from the Roles table. Claude Code: every role `subagent_type: "general-purpose"` (each needs Write for its reply file; `Explore` has no Write); the Agent tool returns only an ID, so replies come through files: put `Reply file: ${TMPDIR:-/tmp}/plan-tasks/<slug>/<name>.md` in each brief, wait by running `ls` on that directory (at most 40 calls) and Read the file, no file after 40 calls = `blocked: no reply`; name each one (`explorer-1`, `researcher`, `analyst-1`, `consultant-1`). AGY: `invoke_subagent`; without a per-call tier, read the files yourself and report `explorers: 0`. Not the `/advisor` tool: it is session-wide, has no call cap and re-reads the whole transcript on each call.
 
 ## Limits
 - Explorers: at most 6 per plan, started in one step, one narrow question each (brief: the question and the paths to start from, at most 10 lines). Researcher: at most 1.
@@ -31,6 +31,16 @@ Read a file yourself only to confirm a fact a Decision rests on; fetch every oth
 - A `needs: <question>` line (the consultant could not start subagents): fetch the fact and send it in that consultant's follow-up.
 - Empty reply, error or timeout: no retry; report `consult: failed` and tag the missing advice `[UNVERIFIED]` in the spec Context, so plan-review runs and reads the gap.
 - Record in the spec Context what you took or rejected from each consultant, and why.
+
+## Plan rules
+- Terms: the spec's `Terms:` line, right under `Plan:`, defines every project term the plan or spec uses (a tool, script, file, acronym, plan or role of the repo) that SKILL.md and the repo's `AGENTS.md` do not, as `term = meaning; ...`, or says `Terms: none`.
+- Prerequisites: the Scope line names HEAD (`git rev-parse --short HEAD`), the `git status --short` state of every owned path, the tools the checks need, and by file stem (`plan-<slug>`) each open plan in `docs/tasks/` whose owns or checks name an owned path, with what it pins.
+- Edits to existing text: Scope names each changed range as `path:line` or `path:start-end` and says `behaviour change: yes` or `no`; reviewers read only those ranges and the new text.
+- Leave no choice to a worker (`branch first if the person wants a PR`): decide it, or ask it as a `Gate:` Open question placed before the others.
+- Numbers: every count, size, cost, ratio or line count names its source (a command and its date, a `path:line`, or a V id), or carries `[UNVERIFIED]` with its check.
+- Checks assert behaviour: run exact test ids and expect exit 0, never a suite count (`Ran 214 tests`) or a `-k` pattern; pin each `uvx` tool (`uvx ruff@<version>`). A check that reads a file another task creates is cited by a task that depends on that task.
+- The verify row is SKILL.md's template, copied verbatim.
+- Before returning, run `python3 -I <SKILL_DIR>/verify_plan.py --lint docs/tasks/plan-<slug>.md` and fix every `lint` line until it exits 0.
 
 ## Fallback (no subagent tool)
 Write nothing yet. Return `questions:` and one line per call (`explorer: <brief>`, `researcher: <brief>`, `consultant 1: <brief>`); the session runs them with these role files and sends the answers back by message. Then continue.
