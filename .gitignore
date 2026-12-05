@@ -14,3 +14,6 @@ skills/.maintenance.log
 skills/.maintenance.json
 skills/*/evals/triggers.jsonl
 skills/.evals.json
+
+# local planner benchmark (never commit)
+skills/plan-tasks/evals/planner-bench/
