@@ -5,18 +5,21 @@ Usage:
   verify_plan.py --baseline docs/tasks/plan-<slug>.md  (before the first group)
   verify_plan.py docs/tasks/plan-<slug>.md             (the verify row)
   verify_plan.py --lint docs/tasks/plan-<slug>.md      (read-only plan lint)
+The spec is the plan file's part from its `# Spec` line (legacy: plan-<slug>.spec.md).
 --baseline appends HEAD and `git status` to the spec under `## Baseline`.
-The default mode runs every `V<n>: <command>` line of the plan's ```verify block from
-the repo root (pass = exit 0), lists changed paths outside every task's owns, then ticks
+The default mode runs every `V<n>: <command>` line of the ```verify block (read from the
+spec, or from the plan for a legacy plan) from the repo root (pass = exit 0), lists changed paths outside every task's owns, then ticks
 the spec's open boxes whose cited V ids all passed, sets the plan's Status line and runs
 archive_plan.py. Exit 0 = archived, 1 = open boxes block the archive (listed),
 2 = bad input, 3 = a check failed or a path is outside owns (nothing written).
 --lint writes nothing: exit 0 `lint: clean`, 3 = `lint L<n>: ...` lines, 2 = bad input.
 Rules: L1 verify lines and ids V1..Vn; L2 cited V ids exist; L3 each V id has a row;
-L4 "all N <noun>" counts are true; L5 Scope names every owned path; L6 verify row is
-the template; L7 Prerequisites names overlapping plans; L8 no suite counts, -k or
+L4 "all N <noun>" counts are true; L5 Scope (spec or plan) names every owned path; L6
+verify row is the template; L7 Prerequisites (spec or plan) names overlapping plans; L8 no suite counts, -k or
 unpinned uvx; L9 a check needing a Create path depends on its task; L10 Gate question
-first, others have Default:; L11 spec has Terms:; L12 plan has at most 120 lines.
+first, others have Default:; L11 spec has Terms:; L12 plan has at most 500 words outside mermaid; L13 plan has Goal,
+Approach, Steps, Tests, no Task Table or verify block, a Steps line per task and a Tests
+line per check. The Task Table is read from the spec, or from the plan for a legacy plan.
 """
 
 from __future__ import annotations
@@ -41,6 +44,9 @@ BASELINE_BLOCK = re.compile(
 BASELINE_HEADING = re.compile(r"^## Baseline$", re.MULTILINE)
 STATUS_LINE = re.compile(r"^Status:.*$", re.MULTILINE)
 TABLE_HEADER = re.compile(r"^\|\s*task\s*\|", re.IGNORECASE)
+SPEC_H1 = re.compile(r"^# Spec\b", re.MULTILINE)
+MERMAID = re.compile(r"^```mermaid\n.*?^```", re.MULTILINE | re.DOTALL)
+PLAN_SECTIONS = ("Goal", "Approach", "Steps", "Tests")
 TIMEOUT_S = 600
 
 
@@ -63,17 +69,18 @@ def main(argv: list[str]) -> int:
         )
         return 2
     plan = Path(args[0]).resolve()
-    spec = plan.with_suffix(".spec.md")
     if not plan.name.startswith("plan-") or plan.name.endswith(".spec.md"):
         logger.error("error: pass docs/tasks/plan-<slug>.md")
         return 2
-    if plan.suffix != ".md" or not plan.is_file() or not spec.is_file():
-        logger.error("error: the plan and its .spec.md must exist")
+    if plan.suffix != ".md" or not plan.is_file():
+        logger.error("error: the plan must exist")
         return 2
+    legacy_spec = plan.with_suffix(".spec.md")
+    spec = legacy_spec if legacy_spec.is_file() else None
     try:
         root = Path(_git(plan.parent, "rev-parse", "--show-toplevel").strip())
         if mode == "--baseline":
-            return _record_baseline(root, spec)
+            return _record_baseline(root, spec or plan)
         if mode == "--lint":
             return _lint(root, plan, spec)
         return _verify(root, plan, spec)
@@ -96,19 +103,20 @@ L8_BAD = (
     (r"(?=.*(?:unittest|pytest))(?=.*(?<![\w-])-k(?![\w-]))", "uses a -k filter"),
     (r"^(?!.*(?:@|==)).*uvx", "runs uvx without a pinned version"),
 )
-_Ctx = namedtuple("_Ctx", "plan rel plan_text spec_text rows checks")
+_Ctx = namedtuple("_Ctx", "plan rel plan_text spec_text rows checks both")
 
 
-def _lint(root: Path, plan: Path, spec: Path) -> int:
+def _lint(root: Path, plan: Path, spec: Path | None) -> int:
     """Print one `lint L<n>: ...` line per problem of the plan and spec."""
-    plan_text, spec_text = plan.read_text(), spec.read_text()
-    rows = _table(plan_text)
-    if VERIFY_BLOCK.search(plan_text) is None or not rows:
+    plan_text, spec_text = _texts(plan, spec)
+    both = plan_text + "\n" + spec_text
+    rows = _table(both)
+    if VERIFY_BLOCK.search(both) is None or not rows:
         logger.error("error: legacy plan: needs a ```verify block and a Task Table")
         return 2
-    rel = (plan.relative_to(root).as_posix(), spec.relative_to(root).as_posix())
-    ctx = _Ctx(plan, rel, plan_text, spec_text, rows, _checks(plan_text))
-    rules = (_l1, _l2, _l3, _l4, _l5, _l6, _l7, _l8, _l9, _l10, _l11, _l12)
+    rel = tuple(p.relative_to(root).as_posix() for p in (plan, spec) if p)
+    ctx = _Ctx(plan, rel, plan_text, spec_text, rows, _checks(both), both)
+    rules = (_l1, _l2, _l3, _l4, _l5, _l6, _l7, _l8, _l9, _l10, _l11, _l12, _l13)
     problems = [line for rule in rules for line in rule(ctx)]
     for line in problems or ["lint: clean"]:
         logger.info(line)
@@ -137,7 +145,7 @@ def _table(plan_text: str) -> list[dict[str, str]]:
 
 def _prose(text: str) -> str:
     """Return the text outside ``` fenced lines, inline code spans removed."""
-    text = re.sub(r"^\s*```.*?(?:^\s*```.*$|\Z)", "", text, flags=re.MULTILINE | re.DOTALL)
+    text = re.sub(r"^\s*```.*?(?:^\s*```[^\n]*$|\Z)", "", text, flags=re.MULTILINE | re.DOTALL)
     return re.sub(r"`[^`\n]*`", "", text)
 
 
@@ -158,7 +166,7 @@ def _entries(cell: str) -> list[tuple[str, str]]:
 
 
 def _l1(c: _Ctx) -> list[str]:
-    block = VERIFY_BLOCK.search(c.plan_text).group(1)  # type: ignore[union-attr]
+    block = VERIFY_BLOCK.search(c.both).group(1)  # type: ignore[union-attr]
     bad = [x for x in block.splitlines() if x.strip() and not CHECK.match(x)]
     out = [f"lint L1: not a `V<n>: <command>` line: {x[:40]}" for x in bad]
     ids = [vid for vid, _ in c.checks]
@@ -195,7 +203,7 @@ def _l4(c: _Ctx) -> list[str]:
 
 
 def _l5(c: _Ctx) -> list[str]:
-    scope = _section(c.plan_text, "Scope") or ""
+    scope = (_section(c.spec_text, "Scope") or "") + (_section(c.plan_text, "Scope") or "")
     braces = re.findall(r"`([^`{]*)\{([^{}`]*)\}([^`]*)`", scope)
     scope += "\n" + "\n".join(
         f"{a}{x}{z}" for a, xs, z in braces for x in xs.split(",")
@@ -215,7 +223,7 @@ def _l6(c: _Ctx) -> list[str]:
         "task": r"T\d+ Verify and close: run verify_plan\.py",
         "effort": "low",
         "model": "cheap",
-        "owns": re.escape(f"Modify `{c.rel[0]}`; Modify `{c.rel[1]}`"),
+        "owns": re.escape("; ".join(f"Modify `{p}`" for p in c.rel)),
         "depends on": re.escape(", ".join(r["id"] for r in others)),
         "check": check.replace("DIR", r"[^\s`]+"),
     }
@@ -231,12 +239,15 @@ def _l6(c: _Ctx) -> list[str]:
 
 def _l7(c: _Ctx) -> list[str]:
     mine = {p for r in c.rows[:-1] for _, p in _entries(r["owns"])}
-    line = " ".join(x for x in c.plan_text.splitlines() if "Prerequisites:" in x)
-    out = [] if line else ["lint L7: the plan has no Prerequisites: line"]
+    line = " ".join(x for x in c.both.splitlines() if "Prerequisites:" in x)
+    out = [] if line else ["lint L7: no Prerequisites: line in the plan or spec"]
     for other in sorted(c.plan.parent.glob("plan-*.md")):
         if other == c.plan or other.name.endswith(".spec.md"):
             continue
         text = other.read_text()
+        other_spec = other.with_suffix(".spec.md")
+        if other_spec.is_file():
+            text += "\n" + other_spec.read_text()
         block = VERIFY_BLOCK.search(text)
         tokens = re.split(r"""[\s'"`;&|()<>=,]+""", block[1] if block else "")
         shared = sorted(mine & {*tokens, *_owns(text)})
@@ -290,9 +301,42 @@ def _l11(c: _Ctx) -> list[str]:
     return ["lint L11: the spec has no `Terms: ` line"] * missing
 
 
+def _legacy(c: _Ctx) -> bool:
+    """True for an old-format plan: its table is in the plan and it has no Goal."""
+    return bool(_table(c.plan_text)) and not re.search(
+        r"^## Goal$", c.plan_text, re.MULTILINE
+    )
+
+
 def _l12(c: _Ctx) -> list[str]:
-    n = c.plan_text.count("\n")
-    return [f"lint L12: the plan has {n} lines (max 120)"] * (n > 120)
+    if _legacy(c):
+        return []
+    n = len(MERMAID.sub("", c.plan_text).split())
+    return [f"lint L12: the plan has {n} words outside mermaid (max 500)"] * (n > 500)
+
+
+def _l13(c: _Ctx) -> list[str]:
+    if _legacy(c):
+        return []
+    if VERIFY_BLOCK.search(c.plan_text) or _table(c.plan_text):
+        return ["lint L13: the Task Table and the verify block go in the spec (`# Spec`)"]
+    heads = re.findall(r"^## (\w+)", c.plan_text, re.MULTILINE)
+    out = []
+    if [h for h in heads if h in PLAN_SECTIONS] != list(PLAN_SECTIONS):
+        out.append(
+            "lint L13: the plan needs ## Goal, ## Approach, ## Steps, ## Tests in this order"
+        )
+    for name, ids in (
+        ("Steps", [r["id"] for r in c.rows[:-1]]),
+        ("Tests", [v for v, _ in c.checks]),
+    ):
+        body = _section(c.plan_text, name) or ""
+        out += [
+            f"lint L13: {i} has no line in the plan's {name}"
+            for i in ids
+            if not re.search(rf"^- {i}\b", body, re.MULTILINE)
+        ]
+    return out
 
 
 def _record_baseline(root: Path, spec: Path) -> int:
@@ -308,15 +352,16 @@ def _record_baseline(root: Path, spec: Path) -> int:
     return 0
 
 
-def _verify(root: Path, plan: Path, spec: Path) -> int:
+def _verify(root: Path, plan: Path, spec: Path | None) -> int:
     """Run the checks and the owns check; on success tick, set Status and archive."""
-    plan_text, spec_text = plan.read_text(), spec.read_text()
-    checks = _checks(plan_text)
-    baseline = _baseline(spec_text)
+    plan_text, spec_text = _texts(plan, spec)
+    both = plan_text + "\n" + spec_text
+    checks = _checks(both)
+    baseline = _baseline(both)
     if not checks or not STATUS_LINE.search(plan_text):
         logger.error(
-            "error: legacy plan: needs a ```verify block and a Status: line "
-            "in the plan (verify it by hand)"
+            "error: legacy plan: needs a ```verify block (spec or plan) and a "
+            "Status: line in the plan (verify it by hand)"
         )
         return 2
     if baseline is None:
@@ -325,17 +370,22 @@ def _verify(root: Path, plan: Path, spec: Path) -> int:
         )
         return 2
     passed = [vid for vid, command in checks if _run_check(root, vid, command)]
-    outside = _outside_owns(root, plan, spec, plan_text, baseline)
+    outside = _outside_owns(root, plan, spec, both, baseline)
     for path in outside:
         logger.info("outside owns: %s", path)
     if len(passed) < len(checks) or outside:
         return 3
-    spec.write_text(_tick(spec_text, set(passed)))
     status = (
         f"Status: checks pass ({', '.join(passed)}, owns) on {date.today()}; "
         "validated by checks only, NOT tested live."
     )
-    plan.write_text(STATUS_LINE.sub(lambda _: status, plan_text, count=1))
+    plan_text = STATUS_LINE.sub(lambda _: status, plan_text, count=1)
+    spec_text = _tick(spec_text, set(passed))
+    if spec is None:
+        plan.write_text(plan_text + spec_text)
+    else:
+        spec.write_text(spec_text)
+        plan.write_text(plan_text)
     archive = Path(__file__).resolve().with_name("archive_plan.py")
     proc = subprocess.run(  # noqa: S603 - sibling script, fixed arguments
         [sys.executable, "-I", str(archive), str(plan)],
@@ -346,6 +396,15 @@ def _verify(root: Path, plan: Path, spec: Path) -> int:
     if proc.stdout.strip():
         logger.info(proc.stdout.rstrip("\n"))
     return proc.returncode
+
+
+def _texts(plan: Path, spec: Path | None) -> tuple[str, str]:
+    """Return (plan text, spec text): a legacy pair, or one file cut at `# Spec`."""
+    text = plan.read_text()
+    if spec is not None:
+        return text, spec.read_text()
+    cut = match.start() if (match := SPEC_H1.search(text)) else len(text)
+    return text[:cut], text[cut:]
 
 
 def _checks(plan_text: str) -> list[tuple[str, str]]:
@@ -391,7 +450,7 @@ def _baseline(spec_text: str) -> tuple[str, set[str]] | None:
 
 
 def _outside_owns(
-    root: Path, plan: Path, spec: Path, plan_text: str, baseline: tuple[str, set[str]]
+    root: Path, plan: Path, spec: Path | None, text: str, baseline: tuple[str, set[str]]
 ) -> list[str]:
     """List paths changed since the baseline that no task owns."""
     head, dirty = baseline
@@ -402,9 +461,9 @@ def _outside_owns(
     tasks = plan.parent.relative_to(root).as_posix()
     slug = plan.name[len("plan-") : -len(".md")]
     allowed = [
-        *_owns(plan_text),
+        *_owns(text),
         plan.relative_to(root).as_posix(),
-        spec.relative_to(root).as_posix(),
+        f"{tasks}/plan-{slug}.spec.md",
         f"{tasks}/archive/*-{slug}.md",
         f"{tasks}/archive/*-{slug}.spec.md",
     ]

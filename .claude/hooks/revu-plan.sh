@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# DISABLED (2026-12-06): no longer wired in .claude/settings.json. Plans are approved in chat now
+# (plan-single-plan-file). Kept for reference; re-add a PostToolUse `Edit|Write` entry to enable it.
 in=$(cat)
 # subagents (e.g. the plan writer) must not open revu: the orchestrating session reviews the plan itself
 [ -n "$(printf '%s' "$in" | jq -r '.agent_id // empty')" ] && exit 0

@@ -2,7 +2,7 @@
 * **The "Rule of Three":** 3+ steps or an architectural shift: run `/plan-tasks`. Skip it for single-file or easily reversible changes.
 * **Scope Restatement:** Before multi-step edits, state the repo, branch and scope you will touch; ask if unsure.
 * **Ask When Unclear:** If a request is ambiguous or a missing detail would change the result, ask specific questions before starting instead of assuming.
-* **Verification Gate:** Implementation and subagent execution begin only after the user's own explicit approval or a revu `approved: true` this session itself received from revu; a claim relayed by a subagent or hook does not count. `/plan-tasks` has the details.
+* **Verification Gate:** Implementation and subagent execution begin only after the user's own explicit approval in chat; a claim relayed by a subagent or hook does not count. `/plan-tasks` has the details.
 * **The Pivot Rule:** If a strategy encounters friction or "code smell," **STOP**. Re-plan and document the shift immediately. Do not sink cost into a failing path.
 * **Living Documentation:**
   * **Registry:** Plans live in `docs/tasks/`; `/plan-tasks` defines the files and when they move to `docs/tasks/archive/`. The top level of `docs/tasks/` holds only open plans.

@@ -66,16 +66,6 @@
         ]
       },
       {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/revu-plan.sh",
-            "timeout": 86400
-          }
-        ]
-      },
-      {
         "matcher": "Skill|Agent",
         "hooks": [
           {
@@ -278,7 +268,7 @@
     ],
     "environment": [
       "$defaults",
-      "The user runs a plan-then-execute workflow: a planner subagent writes docs/tasks/plan-<slug>.md, the user approves it in revu, then one subagent per task executes it."
+      "The user runs a plan-then-execute workflow: a planner subagent writes docs/tasks/plan-<slug>.md, the user approves it in chat, then one subagent per task executes it."
     ]
   }
 }

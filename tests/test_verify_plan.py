@@ -112,6 +112,42 @@ class VerifyPlan(unittest.TestCase):
         self.assertIn("Status: checks pass (V1, V2, owns) on ", plan_text)
         self.assertFalse(self.plan.exists())
 
+    def write_spec_plan(self):
+        """New format: the table and checks live in the spec only."""
+        table = PLAN[PLAN.index("## Task Table") : PLAN.index("Spec: [")]
+        self.plan.write_text("# Plan: foo\n\nStatus: planned, not started.\n\n## Goal\nx\n")
+        self.spec.write_text(
+            SPEC.format(extra="").replace("## Todo", table.format(v2="true") + "## Todo")
+        )
+
+    def test_reads_table_and_checks_from_spec(self):
+        self.write_spec_plan()
+        self.baseline()
+        self.make_a()
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn("pass V1", proc.stdout)
+        self.assertIn("pass V2", proc.stdout)
+        names = self.archived()
+        self.assertEqual(len(names), 2, names)
+        spec = next(n for n in names if n.endswith(".spec.md"))
+        plan = next(n for n in names if not n.endswith(".spec.md"))
+        spec_text = (self.tasks / "archive" / spec).read_text()
+        self.assertIn("- [x] T1 a written (V1)", spec_text)
+        self.assertIn("- [x] T2 V1-V2 pass", spec_text)
+        plan_text = (self.tasks / "archive" / plan).read_text()
+        self.assertIn("Status: checks pass (V1, V2, owns) on ", plan_text)
+
+    def test_owns_read_from_spec(self):
+        self.write_spec_plan()
+        self.baseline()
+        self.make_a()
+        (self.root / "src" / "b.txt").write_text("b\n")
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 3, proc.stdout)
+        self.assertIn("outside owns: src/b.txt", proc.stdout)
+        self.assertNotIn("outside owns: src/a.txt", proc.stdout)
+
     def test_open_person_box_blocks_archive(self):
         self.write_plan(extra="- [ ] Manual 1 checked live (person)\n- [ ] T3 (V3)\n")
         self.baseline()
@@ -182,6 +218,43 @@ class VerifyPlan(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2, proc.stdout)
                 self.assertIn(expected, proc.stdout)
 
+    def write_one_file(self, extra=""):
+        """One-file format: the spec is the part from the `# Spec` line."""
+        table = PLAN[PLAN.index("## Task Table") : PLAN.index("Spec: [")]
+        spec = SPEC.format(extra=extra).replace("# Spec: foo", "# Spec")
+        self.plan.write_text(
+            "# Plan: foo\n\nStatus: planned, not started.\n\n## Goal\nx\n\n"
+            + spec.replace("## Todo", table.format(v2="true") + "## Todo")
+        )
+
+    def test_one_file_plan_closes(self):
+        self.write_one_file()
+        self.baseline()
+        self.assertIn("## Baseline\n```text\n", self.plan.read_text())
+        self.make_a()
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        names = self.archived()
+        self.assertEqual(len(names), 1, names)
+        text = (self.tasks / "archive" / names[0]).read_text()
+        self.assertIn("- [x] T1 a written (V1)", text)
+        self.assertIn("Status: checks pass (V1, V2, owns) on ", text)
+        self.assertFalse(self.spec.exists())
+
+    def test_one_file_open_box_blocks_archive(self):
+        self.write_one_file(extra="- [ ] Manual 1 checked live (person)\n")
+        self.baseline()
+        self.make_a()
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        text = self.plan.read_text()
+        self.assertEqual(text.count("Status: checks pass (V1, V2, owns)"), 1)
+        self.assertEqual(text.count("\n# Spec\n"), 1)
+        self.assertEqual(text.count("## Baseline"), 1)
+        self.assertIn("- [x] T1 a written (V1)", text)
+        self.assertIn("- [ ] Manual 1 checked live (person)", text)
+        self.assertEqual(self.archived(), [])
+
     def test_legacy_plan_without_verify_block(self):
         self.write_plan()
         self.plan.write_text(self.plan.read_text().replace("```verify", "```text"))
@@ -194,6 +267,32 @@ class VerifyPlan(unittest.TestCase):
 LINT_PLAN = """# Plan: foo
 
 Status: draft
+
+## Goal
+a and b exist.
+
+## Approach
+Write a, then b from a.
+
+## Steps
+- T1 Write a
+- T2 Write b from a
+
+## Tests
+- V1 a exists
+- V2 b and a exist
+
+## Open questions
+- **Gate Q1:** Is a needed?
+- **Q2:** Name of b? Default: b.
+
+Spec: [plan-foo.spec.md](plan-foo.spec.md)
+"""
+
+LINT_SPEC = """# Spec: foo
+
+Plan: [plan-foo.md](plan-foo.md)
+Terms: none
 
 ## Scope
 - **Touched:** `src/a.txt`, `src/b.txt`
@@ -211,18 +310,6 @@ Status: draft
 V1: test -f src/a.txt
 V2: test -f src/b.txt && test -f src/a.txt
 ```
-
-## Open questions
-- **Gate Q1:** Is a needed?
-- **Q2:** Name of b? Default: b.
-
-Spec: [plan-foo.spec.md](plan-foo.spec.md)
-"""
-
-LINT_SPEC = """# Spec: foo
-
-Plan: [plan-foo.md](plan-foo.md)
-Terms: none
 
 ## Todo
 - [ ] T1 a written (V1)
@@ -242,10 +329,14 @@ class Lint(unittest.TestCase):
         self.spec = self.tasks / "plan-foo.spec.md"
 
     def lint(self, plan=LINT_PLAN, spec=LINT_SPEC, edit=None):
-        """Write the fixtures (plan edited by (old, new) pairs) and run --lint."""
+        """Write the fixtures (each (old, new) pair edits the file holding old)."""
         for old, new in edit or ():
-            self.assertIn(old, plan)
-            plan = plan.replace(old, new)
+            self.assertEqual((old in plan) + (old in spec), 1, old)
+            plan, spec = (
+                (plan.replace(old, new), spec)
+                if old in plan
+                else (plan, spec.replace(old, new))
+            )
         self.plan.write_text(plan)
         self.spec.write_text(spec)
         return subprocess.run(  # noqa: S603 - fixed local script
@@ -275,8 +366,8 @@ class Lint(unittest.TestCase):
 
     def test_lint_writes_nothing(self):
         self.lint(edit=[("V2: test", "V4: test")])
-        self.assertEqual(self.plan.read_text().count("V4: test"), 1)
-        self.assertEqual(self.spec.read_text(), LINT_SPEC)
+        self.assertEqual(self.spec.read_text().count("V4: test"), 1)
+        self.assertEqual(self.plan.read_text(), LINT_PLAN)
 
     def test_l1_gap_in_verify_ids(self):
         proc = self.lint(edit=[("V2: test", "V3: test")])
@@ -294,7 +385,7 @@ class Lint(unittest.TestCase):
         self.assert_silent("L2", proc)
 
     def test_l3_verify_id_cited_by_no_row(self):
-        proc = self.lint(edit=[("```\n\n## Open", "V3: true\n```\n\n## Open")])
+        proc = self.lint(edit=[("```\n\n## Todo", "V3: true\n```\n\n## Todo")])
         self.assert_fires("L3", proc)
         self.assertIn("V3", proc.stdout)
 
@@ -339,8 +430,9 @@ class Lint(unittest.TestCase):
         self.assert_fires("L6", proc)
 
     def test_l7_overlapping_plan_not_in_prerequisites(self):
-        bar = LINT_PLAN.replace("plan-foo", "plan-bar")
-        (self.tasks / "plan-bar.md").write_text(bar)
+        bar = LINT_SPEC.replace("plan-foo", "plan-bar")
+        (self.tasks / "plan-bar.md").write_text(LINT_PLAN.replace("plan-foo", "plan-bar"))
+        (self.tasks / "plan-bar.spec.md").write_text(bar)
         self.assert_fires("L7", self.lint())
         named = [("open plans: none", "open plans: plan-bar")]
         self.assert_silent("L7", self.lint(edit=named))
@@ -352,7 +444,7 @@ class Lint(unittest.TestCase):
         glob = glob.replace("test -f src/a.txt", "true").replace(
             "test -f src/b.txt", "true"
         )
-        (self.tasks / "plan-bar.md").write_text(glob)
+        (self.tasks / "plan-bar.spec.md").write_text(glob)
         self.assert_silent("L7", self.lint())
 
     def test_l8_fragile_verify_commands(self):
@@ -387,10 +479,85 @@ class Lint(unittest.TestCase):
         proc = self.lint(spec=LINT_SPEC.replace("Terms: none\n", " Terms: none\n"))
         self.assert_fires("L11", proc)
 
-    def test_l12_plan_over_120_lines(self):
-        proc = self.lint(plan=LINT_PLAN + "\n" * 120)
+    def test_l12_plan_over_500_words(self):
+        words = "word " * 501
+        proc = self.lint(plan=LINT_PLAN + "\n" + words + "\n")
         self.assert_fires("L12", proc)
+        fenced = LINT_PLAN + "\n```mermaid\n" + words + "\n```\n"
+        self.assert_silent("L12", self.lint(plan=fenced))
         self.assert_silent("L12", self.lint(plan=LINT_PLAN))
+
+    def test_l13_plan_shape(self):
+        table = LINT_SPEC[LINT_SPEC.index("## Task Table") : LINT_SPEC.index("## Todo")]
+        proc = self.lint(plan=LINT_PLAN + "\n" + table)
+        self.assert_fires("L13", proc)
+        self.assertIn("go in the spec", proc.stdout)
+        proc = self.lint(edit=[("- T2 Write b from a\n", "")])
+        self.assert_fires("L13", proc)
+        self.assertIn("T2 has no line in the plan's Steps", proc.stdout)
+        proc = self.lint(edit=[("- V2 b and a exist\n", "")])
+        self.assert_fires("L13", proc)
+        self.assertIn("V2 has no line in the plan's Tests", proc.stdout)
+        swapped = LINT_PLAN.replace("## Approach", "## Tmp").replace(
+            "## Steps", "## Approach"
+        ).replace("## Tmp", "## Steps")
+        self.assert_fires("L13", self.lint(plan=swapped))
+        self.assert_silent("L13", self.lint(plan=LINT_PLAN))
+
+    def test_legacy_plan_gets_no_l12_or_l13(self):
+        table = LINT_SPEC[LINT_SPEC.index("## Task Table") : LINT_SPEC.index("## Todo")]
+        plan = "# Plan: foo\n\nStatus: draft\n\n" + table + "word " * 600 + "\n"
+        proc = self.lint(plan=plan, spec=LINT_SPEC.replace(table, ""))
+        self.assertNotIn("lint L12:", proc.stdout)
+        self.assertNotIn("lint L13:", proc.stdout)
+
+
+ONE_FILE = (
+    LINT_PLAN.replace("\nSpec: [plan-foo.spec.md](plan-foo.spec.md)\n", "\n")
+    + LINT_SPEC.replace("# Spec: foo\n\nPlan: [plan-foo.md](plan-foo.md)\n", "# Spec\n\n")
+    .replace("; Modify `docs/tasks/plan-foo.spec.md`", "")
+)
+
+
+class LintOneFile(unittest.TestCase):
+    setUp = Lint.setUp
+    assert_fires = Lint.assert_fires
+    assert_silent = Lint.assert_silent
+
+    def lint(self, text=ONE_FILE):
+        self.plan.write_text(text)
+        return subprocess.run(  # noqa: S603 - fixed local script
+            [sys.executable, "-I", str(SCRIPT), "--lint", "docs/tasks/plan-foo.md"],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_one_file_plan_lints_clean(self):
+        proc = self.lint()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "lint: clean")
+        self.assertFalse(self.spec.exists())
+
+    def test_one_file_l12_counts_only_the_plan_part(self):
+        words = "word " * 501 + "\n"
+        below = ONE_FILE.replace("## Todo", words + "\n## Todo")
+        self.assert_silent("L12", self.lint(below))
+        above = ONE_FILE.replace("\n# Spec\n", "\n" + words + "\n# Spec\n")
+        self.assert_fires("L12", self.lint(above))
+
+    def test_one_file_l6_owns_one_path(self):
+        two = ONE_FILE.replace(
+            "Modify `docs/tasks/plan-foo.md` |",
+            "Modify `docs/tasks/plan-foo.md`; Modify `docs/tasks/plan-foo.spec.md` |",
+        )
+        self.assert_fires("L6", self.lint(two))
+
+    def test_one_file_without_spec_line(self):
+        proc = self.lint(ONE_FILE.replace("\n# Spec\n", "\n"))
+        self.assert_fires("L13", proc)
+        self.assertIn("go in the spec", proc.stdout)
 
 
 if __name__ == "__main__":
