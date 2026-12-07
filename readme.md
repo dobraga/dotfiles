@@ -61,6 +61,8 @@ irm https://raw.githubusercontent.com/dobraga/dotfiles/master/bootstrap.ps1 | ie
 
 Herdr: the app (official Windows installer), config files symlinked (needs Developer Mode, else copied), `herdr-mods` junctioned into `~/.config/herdr-app/mods`, and `herdr-chat` (experimental on Windows). The `herdr-tasks` login service is Linux/macOS-only: run `herdr-tasks daemon` by hand.
 
+Remote server as localhost (WSL-like): `windows/ssh-autoforward.ps1 <ssh-host>` forwards every port the server starts listening on to this PC's `localhost`, and drops it when the listener stops (key/agent auth required).
+
 Not ported: kitty, karabiner, NVIDIA, Antigravity hooks (skills/rules are shared), rtk.
 
 ### 3. Local environment secrets
