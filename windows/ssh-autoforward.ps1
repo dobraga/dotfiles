@@ -18,7 +18,7 @@ param(
   [Parameter(Mandatory, Position = 0)][string]$Server,   # ssh alias or user@host
   [int]$Interval = 3,                                    # seconds between server polls
   [int]$MinPort = 1024,                                  # ignore system ports (22, 80, ...)
-  [int[]]$Exclude = @(),                                 # remote ports never to forward
+  [int[]]$Exclude = @(9333),                             # remote ports never to forward (9333 = browser-use -R tunnel)
   [int[]]$Only = @()                                     # if set, forward only these
 )
 
@@ -77,7 +77,8 @@ try {
         $ports.Clear()
       } elseif ($_ -match '^\S+\s+\d+\s+\d+\s+(\S+):(\d+)\s') {   # State Recv-Q Send-Q Local:Port
         # only loopback/wildcard listeners (a port bound to a specific LAN IP is not "localhost")
-        if ($Matches[1] -match '^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::1\])$') { [void]$ports.Add([int]$Matches[2]) }
+        $addr = $Matches[1]; $lport = [int]$Matches[2]   # the next -match would overwrite $Matches
+        if ($addr -match '^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::1\])$') { [void]$ports.Add($lport) }
       }
     }
     Log "connection lost (exit $LASTEXITCODE), retrying in 5s"
