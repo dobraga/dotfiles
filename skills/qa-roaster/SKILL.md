@@ -17,7 +17,7 @@ A fresh reviewer with no conversation history reads the target and reports bugs,
 No subagent tool (Claude `Agent`, AGY `invoke_subagent`): print `qa-roaster not run: a same-context review is not a fresh review` and stop.
 
 ## 1. Launch
-One reviewer: [agents/roaster.md](agents/roaster.md). Tier `mid`, effort `medium`. Claude Code: `subagent_type: "Explore"` (see Isolation), plus `model` and `effort` from the active harness's `workers.mid` in `~/.config/herdr-delegate/routing.json` (via `herdr_delegate.py discover`; default `sonnet` if unconfigured). AGY: `invoke_subagent`. Prompt, verbatim, nothing else added (no conversation, no author justification):
+One reviewer: [agents/roaster.md](agents/roaster.md). Tier `mid`, effort `medium`. Claude Code: `subagent_type: "Explore"` (see Isolation), plus `model` and `effort` from the active harness's `workers.mid` in `~/.config/plan-tasks/routing.json` (via `herdr_delegate.py discover`; default `sonnet` if unconfigured). AGY: `invoke_subagent`. Prompt, verbatim, nothing else added (no conversation, no author justification):
 
 `You are a fresh, read-only QA reviewer with no conversation history; do not ask questions. Read <SKILL_DIR>/agents/roaster.md and follow it exactly. Target: <TARGET>. Repository root: <REPO_ROOT> (read and search it; read every changed file in full; never edit or write files, never run commands that change files). Return your report as your final message.`
 

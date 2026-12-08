@@ -15,6 +15,10 @@ sys.path.insert(0, str(SCRIPTS))
 import herdr_delegate as hd  # noqa: E402
 
 
+def test_default_config_path_belongs_to_plan_tasks() -> None:
+    assert hd.DEFAULT_CONFIG_PATH == Path.home() / ".config" / "plan-tasks" / "routing.json"
+
+
 def test_detect_harness_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
     for k in list(hd.os.environ.keys()):
         if k.startswith(("ANTIGRAVITY_", "CLAUDE_CODE_", "OPENCODE_", "CODEX_")) or k in (

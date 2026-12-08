@@ -1,6 +1,6 @@
-# Routing Setup Wizard (`plan-tasks` & `herdr-delegate`)
+# Routing Setup Wizard (`plan-tasks`)
 
-Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/herdr-delegate/routing.json` (`version: 2`) — the **single source of truth** for all `/plan-tasks` and `/herdr-delegate` models (both `"current"` native slots and external `hc` slots). Every slot stores a concrete `"model"` (e.g. `"opus"`, `"sonnet"`, `"haiku"`, `"gemini-4-neon-high"`, `"opencode-go/deepseek-v4.1-flash"`) plus optional `"effort"` (and optional `workers.xstrong`).
+Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/plan-tasks/routing.json` (`version: 2`) — the **single source of truth** for all `/plan-tasks` models (both `"current"` native slots and external `hc` slots). Every slot stores a concrete `"model"` (e.g. `"opus"`, `"sonnet"`, `"haiku"`, `"gemini-4-neon-high"`, `"opencode-go/deepseek-v4.1-flash"`) plus optional `"effort"` (and optional `workers.xstrong`).
 
 ## Rules
 - **Never bundle roles into a single combo question** (no "All native" / "Cheap on opencode" catch-all).

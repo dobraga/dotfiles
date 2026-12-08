@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CONFIG_PATH = Path.home() / ".config" / "herdr-delegate" / "routing.json"
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "plan-tasks" / "routing.json"
 CONFIG_VERSION = 2
 VALID_AGENTS = ("current", "opencode", "claude", "agy", "codex", "custom")
 VALID_TIERS = ("cheap", "mid", "strong", "xstrong")
@@ -45,7 +45,7 @@ def resolve_config_path(cli_config: str | None = None) -> Path:
     """Resolve routing config path from CLI flag, env var, or default."""
     if cli_config:
         return Path(cli_config).expanduser()
-    env_cfg = os.environ.get("HERDR_DELEGATE_CONFIG")
+    env_cfg = os.environ.get("PLAN_TASKS_ROUTING")
     if env_cfg:
         return Path(env_cfg).expanduser()
     return DEFAULT_CONFIG_PATH

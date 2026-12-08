@@ -24,7 +24,7 @@ Start the planner: if `planner.agent == "current"`, launch it on `planner.model`
 
 `agents/planner.md` holds the roles the planner starts and the plan format (its `## Plan rules`); read that section before you edit a plan or spec yourself. Also read it when handling a `questions:` reply (the Roles table gives each role's tier, effort and prompt file).
 
-All role and tier models (`planner`, `explorer`, `workers.<cheap|mid|strong|xstrong>`) come from the active harness's profile in `~/.config/herdr-delegate/routing.json` (returned by `herdr_delegate.py discover`). Pass each slot's concrete `model` and `effort` directly.
+All role and tier models (`planner`, `explorer`, `workers.<cheap|mid|strong|xstrong>`) come from the active harness's profile in `~/.config/plan-tasks/routing.json` (returned by `herdr_delegate.py discover`). Pass each slot's concrete `model` and `effort` directly.
 
 ## 2. Review the plan (goldfish)
 After the planner returns and before the gate, the orchestrating session runs `/plan-review <plan path>` (plan-review reads the spec too) when owns lists 2+ production files (anything outside `docs/` and `README*`; skill, agent and rule `.md` files count), the plan touches concurrency or a public API (CLI, hook input or output, a skill's name or trigger, a config schema, a function another module imports), or it has any `[UNVERIFIED]` or `[ACK]` tag. Otherwise skip it and write `plan-review skipped: routine` in the plan report; run it anyway if the user asks. plan-review applies its own fixes and prints one report path; put it in the plan report. If its reviewers were all `not run`, report `plan-review not run`, never a pass.

@@ -1,85 +1,45 @@
 ---
 name: herdr-delegate
 description: >-
-  Delegate tasks or execute Task Table plans across different coding agents and models (e.g. plan in AGY or Claude,
-  execute simpler tasks in OpenCode with DeepSeek/GLM) using Herdr (`hc`) interactive terminals, with configurable
-  routing asked at the start. TRIGGER when the user asks to delegate work to another agent or model via Herdr or
-  OpenCode (e.g. "delegate to opencode", "run simple tasks on deepseek", "use herdr-delegate", "plan here and delegate
-  to opencode").
+  Process guide for delegating tasks or read-only explorations to another coding agent or model (e.g. OpenCode
+  DeepSeek/GLM, Claude, AGY, Codex) via Herdr (`hc`) interactive terminals. TRIGGER when executing external slots
+  from plan-tasks, or when the user asks to delegate a task to another agent/model via Herdr or OpenCode (e.g.
+  "delegate to opencode", "run this on deepseek", "use herdr-delegate").
 ---
 
-# Herdr Cross-Agent Delegation
+# Herdr Cross-Agent Delegation (Process)
 
-Run from **any** agent or harness (Claude Code, AGY, OpenCode, Codex, or shell) and delegate to **any** other agent/model — locally or on remote machines (`--on <machine>`) — via persistent interactive `hc` terminals. Workers stay watchable and steerable in Herdr (`hc attach`, `hc send`, `hc read`) and never run headless one-shot print modes.
+Run from **any** harness and delegate to **any** other agent/model — locally or on remote machines (`--on <machine>`) — via persistent interactive `hc` terminals. Workers stay watchable and steerable (`hc attach`, `hc send`, `hc read`) and never run headless print modes.
 
-## 1. Configure Routing (always ask at the start)
+## 1. Pick Target
+- **Driven by `plan-tasks`:** use `--tier <row.model>` (or `--role explorer`) already resolved from the active harness's `~/.config/plan-tasks/routing.json` profile.
+- **Ad-hoc direct delegation (no target specified yet):** run discovery to inspect available agents, live models, and machines, then ask the user which agent/model to run this task on:
+  ```sh
+  python3 -I <SKILL_DIR>/scripts/herdr_delegate.py discover
+  ```
 
-Run discovery first (no assumptions):
+## 2. Brief & Launch
+Write a focused prompt using `<SKILL_DIR>/worker-brief.md` (`Worker Brief` for edits; `Read-Only Explorer Brief` for research) to `/tmp/herdr-delegate/<slug>.prompt.md`. Include `Owns`, `Checks`, `Reply file: /tmp/herdr-delegate/<slug>.md`, and `hc send <hc_terminal_id>` when `hc_terminal_id` is present.
+
+Launch interactively (`--read-only` for research; `--no-inline-prompt` if the CLI needs `hc wait` + `hc send`; `--on <machine>` for remote):
 ```sh
-python3 -I <SKILL_DIR>/scripts/herdr_delegate.py discover
+python3 -I <SKILL_DIR>/scripts/herdr_delegate.py launch \
+  --name <slug> --cwd <repo> \
+  --agent <agent> --model <model> \
+  --prompt-file /tmp/herdr-delegate/<slug>.prompt.md \
+  --reply-file /tmp/herdr-delegate/<slug>.md
 ```
-`<SKILL_DIR>` is this file's directory. Inspect `current_harness`, `saved_routing`, `needs_delegate`, and `external_slots`.
+(When driven by `plan-tasks`, pass `--tier <tier>` or `--role explorer --read-only` instead of `--agent`/`--model`.)
 
-- **If `saved_routing` exists for `current_harness` (and the user did not ask to redo setup):** ask 1 question (keep saved `[<current_harness>]` preset — naming `planner`, `explorer`, `workers`, and `needs_delegate`, recommended — or `Change routing`).
-- **If `saved_routing` is null, user picks `Change routing`, or asks to run/redo setup:** read `<SKILL_DIR>/../plan-tasks/setup.md` and follow it.
+## 3. Wait, Verify, Follow-up, Clean Up
+1. **Wait reactively — one `hc wait` per tool call, never sleep or poll:**
+   - Inside Herdr (`hc_terminal_id` set): `hc wait --children all`. (`opencode mini` does not emit OSC 7501 status updates; the brief's `hc send <hc_terminal_id>` wakes `hc wait` immediately with `reason: "message"` and `from: <addr>`.)
+   - Outside Herdr (`hc_terminal_id` is null): `hc wait <terminal>`; if `opencode mini` (`status: null`) times out, inspect `<reply_file>` or `hc read --lines 40 <terminal>`.
+   - End the tool call whenever `hc wait` returns `reason: "message"` or `"timeout"`, inspect, and wait again if workers remain active.
+2. **Verify & follow up:** read `<reply_file>`, check `git diff`, and run/verify checks. Allow 1 targeted `hc send <terminal> "<error + fix request>"` + `hc wait` on failure before escalating.
+3. **Clean up accepted workers:** `hc kill <terminal> && hc rm <terminal>`.
 
-If `needs_delegate` is `false` (all slots `"current"`), everything runs natively; slots in `external_slots` run via `hc` while `"current"` slots stay native.
-
-## 2. Choose Mode: Direct vs Plan
-
-### A. Direct Mode (1–2 steps, or single delegated task)
-1. Write a focused prompt following `<SKILL_DIR>/worker-brief.md` to `/tmp/herdr-delegate/<slug>.prompt.md` (include `Owns`, `Checks`, `Reply file: /tmp/herdr-delegate/<slug>.md`, and `hc send <hc_terminal_id>` if `hc_terminal_id` is set).
-2. Launch interactively (add `--read-only` for read-only tasks, or `--no-inline-prompt` if the target CLI needs `hc wait` + `hc send`):
-   ```sh
-   python3 -I <SKILL_DIR>/scripts/herdr_delegate.py launch \
-     --name <slug> --cwd <repo> --tier <cheap|mid|strong> \
-     --prompt-file /tmp/herdr-delegate/<slug>.prompt.md \
-     --reply-file /tmp/herdr-delegate/<slug>.md
-   ```
-3. Wait reactively — **one `hc wait` per tool call, never sleep or poll**:
-   - Inside Herdr (`hc_terminal_id` present): `hc wait --children all`. (`opencode mini` does not emit OSC 7501 status updates, so the brief's `hc send <hc_terminal_id>` notification is what wakes `hc wait` immediately with `reason: "message"`.)
-   - Outside Herdr (`hc_terminal_id` is null): `hc wait <terminal>`; if it returns `reason: "timeout"` for `opencode mini` (`status: null`), check `<reply_file>` or `hc read --lines 40 <terminal>`.
-   If `hc wait` returns `reason: message` or `timeout`, end the tool call, inspect, and start another wait if work is still running.
-4. Read `<reply_file>`, inspect `git diff`, and confirm checks passed.
-   - On failure: send 1 targeted fix request via `hc send <terminal> "<error and what to fix>"`, then `hc wait`.
-   - If still failing: escalate to the next tier (or finish in `current`), and record the lesson in `docs/tasks/lessons.md`.
-5. Clean up accepted worker: `hc kill <terminal> && hc rm <terminal>`.
-
-### B. Plan Mode (3+ steps, or an existing `docs/tasks/plan-<slug>.md`)
-1. **Plan (with cheap read-only exploration to save tokens):**
-   - If no plan exists yet:
-     - **Step 1a — Explore via read-only workers:** Instead of reading the whole repo in the strong planner, fan out up to 4–6 narrow read-only explorers (using the `Read-Only Explorer Brief` in `<SKILL_DIR>/worker-brief.md`) on the `explorer` slot (or `cheap` fallback):
-       ```sh
-       python3 -I <SKILL_DIR>/scripts/herdr_delegate.py launch \
-         --role explorer --read-only --name <slug>-exp-1 --cwd <repo> \
-         --prompt-file /tmp/herdr-delegate/<slug>-exp-1.prompt.md \
-         --reply-file /tmp/herdr-delegate/<slug>-exp-1.md
-       ```
-       Wait with `hc wait --children all` (collecting each `from` on `reason: "message"`), read the concise `path:line` reply files, and clean up explorer terminals (`hc kill` + `hc rm`). Verify critical paths directly if needed.
-     - **Step 1b — Write & lint the plan:** Draft `docs/tasks/plan-<slug>.md` with the configured `planner` (`current` or launched via `--role planner`), following `/plan-tasks` single-file `# Spec` + Task Table + ```` ```verify ```` rules, routing basic tasks to `cheap` and complex ones to `mid`/`strong`. Lint it:
-       ```sh
-       python3 -I <SKILL_DIR>/../plan-tasks/verify_plan.py --lint docs/tasks/plan-<slug>.md
-       ```
-2. **Gate:** Report the plan's `realpath`, Goal, Steps, Tests, Risks, and any Open questions. Wait for the user's explicit approval in chat before launching workers.
-3. **Baseline & Parse:** Once approved, record baseline and parse groups:
-   ```sh
-   python3 -I <SKILL_DIR>/../plan-tasks/verify_plan.py --baseline docs/tasks/plan-<slug>.md
-   python3 -I <SKILL_DIR>/scripts/herdr_delegate.py parse-plan docs/tasks/plan-<slug>.md
-   ```
-4. **Execute group by group** in `depends_on` order:
-   - For each task in the group:
-     - If its mapped tier resolves to `current`, execute it in the current session.
-     - Otherwise, write a brief from `<SKILL_DIR>/worker-brief.md` containing **only** that task's detail, `owns`, cited context lines, tests, and `V<n>` commands, and launch with `herdr_delegate.py launch --name <slug>-t<n> --cwd <repo> --tier <row.tier> --task-id <row.id> ...`.
-   - Wait for all launched workers in the group with `hc wait --children all` (or `hc wait <t>` per terminal if outside Herdr). Each time `hc wait` returns `reason: "message"`, mark that `from` terminal done/blocked, end the tool call, and re-run `hc wait --children all` until every launched worker in the group has reported.
-   - Verify each task's reply file and `V<n>` checks. Allow 1 `hc send` follow-up on a failure before escalating tier and logging to `docs/tasks/lessons.md`.
-   - Clean up accepted workers (`hc kill <t> && hc rm <t>`) before moving to the next group.
-5. **Close:** From the orchestrating session (never a worker), run:
-   ```sh
-   python3 -I <SKILL_DIR>/../plan-tasks/verify_plan.py docs/tasks/plan-<slug>.md
-   ```
-
-## 3. Herdr Safety Rules
-- **No recursive delegation:** workers and explorers must never start subagents or `hc` children.
-- **Permission / `blocked` status:** if `hc get` or `hc wait` reports `blocked`, run `hc read --lines 40 <t>` and ask the user — never bypass with `hc send --force`.
-- **Clean up only yours:** `hc ls` shows all live user terminals; only `kill`/`rm` terminals created by this delegation.
-- **Remote machines:** pass `--on <machine>` (or set `"on": "<machine>"` in `routing.json`) when delegating to a remote space.
+## 4. Safety Rules
+- Never let workers or explorers start subagents or `hc` children.
+- If `hc` reports `blocked`, run `hc read --lines 40 <terminal>` and ask the user — never bypass with `hc send --force`.
+- Only `kill`/`rm` terminals created for this delegation (`hc ls` shows all live user terminals).
