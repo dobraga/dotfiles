@@ -24,7 +24,7 @@ Profiles are stored **per harness** (`agy`, `claude`, `opencode`, `codex`, `defa
 
 - **If `saved_routing` exists for `current_harness`:** ask the user (using your question tool if available, otherwise directly in chat):
   - Keep saved `[<current_harness>]` preset (naming `planner`, `explorer`, `workers`, and whether `herdr-delegate` is active — recommended), or `Change routing`.
-- **If `saved_routing` is null, or user picks Change:** **never bundle roles into one combo question** — ask **one slot at a time** (1 question per turn/call), populating concrete choices directly from live `discover` results (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`):
+- **If `saved_routing` is null, or user picks Change:** **never bundle roles into one combo question** — ask **one separate question per slot**, batched into as few multi-question (tabbed) tool calls as your question tool allows (all 5 tabs in one call if supported; if capped at 4 tabs per call like Claude Code's AskUserQuestion, send 4 tabs then the 5th — never 1-per-turn), populating concrete choices directly from live `discover` results (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`):
   1. **Planner** (`current` with tier/effort, or external agent/model).
   2. **Explorer (read-only research)** (`current` or external; if omitted, defaults to `workers.cheap`).
   3. **Worker `cheap`** (basic tasks).
