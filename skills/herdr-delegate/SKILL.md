@@ -18,36 +18,12 @@ Run discovery first (no assumptions):
 ```sh
 python3 -I <SKILL_DIR>/scripts/herdr_delegate.py discover
 ```
-`<SKILL_DIR>` is this file's directory. Inspect `current_harness`, `all_harnesses`, `saved_routing`, `needs_delegate`, `external_slots`, `hc_available`, `hc_terminal_id`, `hc_machines`, and `agents` (including live `opencode.models` and `agy.models`).
+`<SKILL_DIR>` is this file's directory. Inspect `current_harness`, `saved_routing`, `needs_delegate`, and `external_slots`.
 
-Profiles are stored **per harness** (`agy`, `claude`, `opencode`, `codex`, `default`) in `~/.config/herdr-delegate/routing.json` (`version: 2`). Pass `--harness <name>` only to override auto-detection.
+- **If `saved_routing` exists for `current_harness` (and the user did not ask to redo setup):** ask 1 question (keep saved `[<current_harness>]` preset — naming `planner`, `explorer`, `workers`, and `needs_delegate`, recommended — or `Change routing`).
+- **If `saved_routing` is null, user picks `Change routing`, or asks to run/redo setup:** read `<SKILL_DIR>/../plan-tasks/setup.md` and follow it.
 
-- **If `saved_routing` exists for `current_harness`:** ask the user (using your question tool if available, otherwise directly in chat):
-  - Keep saved `[<current_harness>]` preset (naming `planner`, `explorer`, `workers`, and whether `herdr-delegate` is active — recommended), or `Change routing`.
-- **If `saved_routing` is null, or user picks Change:** **never bundle roles into one combo question** — ask **one separate question per slot**, batched into as few multi-question (tabbed) tool calls as your question tool allows (all 5 tabs in one call if supported; if capped at 4 tabs per call like Claude Code's AskUserQuestion, send 4 tabs then the 5th — never 1-per-turn), populating concrete choices directly from live `discover` results (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`):
-  1. **Planner** (`current` with tier/effort, or external agent/model).
-  2. **Explorer (read-only research)** (`current` or external; if omitted, defaults to `workers.cheap`).
-  3. **Worker `cheap`** (basic tasks).
-  4. **Worker `mid`** (medium tasks).
-  5. **Worker `strong`** (complex tasks / escalation).
-- Persist the active harness's profile immediately (never write secrets):
-  ```sh
-  python3 -I <SKILL_DIR>/scripts/herdr_delegate.py save-routing '<json>'
-  ```
-  - If the user asked for setup only, report the saved profile (`needs_delegate`/`external_slots`) and **stop**.
-  - If `needs_delegate` is `false` (all slots are `"current"`), everything stays native; slots listed in `external_slots` run via `hc` while `"current"` slots remain native.
-  Schema (one profile per harness):
-  ```json
-  {
-    "planner": {"agent": "current", "tier": "strong", "effort": "high"},
-    "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-    "workers": {
-      "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-      "mid": {"agent": "current", "tier": "mid"},
-      "strong": {"agent": "current", "tier": "strong"}
-    }
-  }
-  ```
+If `needs_delegate` is `false` (all slots `"current"`), everything runs natively; slots in `external_slots` run via `hc` while `"current"` slots stay native.
 
 ## 2. Choose Mode: Direct vs Plan
 

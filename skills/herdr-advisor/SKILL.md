@@ -19,26 +19,10 @@ Run discovery first:
 ```sh
 python3 -I <SKILL_DIR>/scripts/herdr_advisor.py discover
 ```
-`<SKILL_DIR>` is this file's directory. Profiles are stored **per harness** (`opencode`, `agy`, `claude`, `codex`, `default`) in `~/.config/herdr-advisor/config.json` (`version: 2`), so e.g. `opencode` can keep `claude/opus`, `agy` can keep `claude/opus`, and `claude` can keep `agy/gemini-4-neon-high`. Pass `--harness <name>` only to override auto-detection.
+`<SKILL_DIR>` is this file's directory.
 
-- **If `saved_config` exists for `current_harness`:** ask the user (using your question tool if available, otherwise directly in chat): keep the saved `[<current_harness>]` preset (named explicitly, e.g. `Keep saved [opencode] (claude/opus high, max 3 calls, auto)` — recommended) or change it.
-- **If `saved_config` is null, or user chooses Change:** **ask all 3 as separate tabs in a single multi-question tool call** (never bundled into one combo and never 1-per-turn), using live options from `discover`:
-  1. **Advisor agent & model** (concrete live options: `claude/opus (high)`, `agy/gemini-4-neon-high`, `claude/sonnet (high)`, `opencode/<model>`, `codex`, or `custom` + optional `"on": "<machine>"`).
-  2. **Call cap (`max_calls`)** (`3 (Recommended)`, `2`, `5`; range `1–10`).
-  3. **Mode** (`auto — architecture, stuck 2x, pre-finish (Recommended)` vs `manual — only when asked`).
-- Save the preset for `current_harness`:
-  ```sh
-  python3 -I <SKILL_DIR>/scripts/herdr_advisor.py save-config '<json>'
-  ```
-  If the user asked for setup only, report the saved profile and **stop**.
-  Schema (one profile per harness):
-  ```json
-  {
-    "advisor": {"agent": "claude", "model": "opus", "effort": "high"},
-    "max_calls": 3,
-    "mode": "auto"
-  }
-  ```
+- **If `saved_config` exists for `current_harness` (and the user did not ask to redo setup):** ask 1 question (keep the saved `[<current_harness>]` preset — e.g. `Keep saved [opencode] (claude/opus high, max 3 calls, auto)`, recommended — or `Change`).
+- **If `saved_config` is null, user picks `Change`, or asks to run/redo setup:** read `<SKILL_DIR>/setup.md` and follow it.
 
 ## 2. When to Consult (`auto` mode)
 

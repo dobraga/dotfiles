@@ -1,0 +1,43 @@
+# Routing Setup Wizard (`plan-tasks` & `herdr-delegate`)
+
+Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/herdr-delegate/routing.json` (`version: 2`).
+
+## Rules
+- **Never bundle roles into a single combo question** (no "All native" / "Cheap on opencode" catch-all).
+- Ask **one separate question/tab per slot**, batched into as few multi-question (tabbed) tool calls as your question tool allows:
+  - Send all 5 tabs in one call if your question tool supports 5+ questions.
+  - If capped at 4 questions per call (e.g. Claude Code's `AskUserQuestion`), send the first 4 tabs in one call and the 5th tab in the next call — never 1-per-turn.
+- Populate every tab's choices directly from the live `discover` output (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`).
+
+## The 5 Tabs
+1. **Planner:** `current` with tier/effort (e.g. `strong/high`, `strong/medium`, `mid/high`) or an external agent/model. (Skip if tier/effort was explicitly named in the user's request.)
+2. **Explorer (read-only research):** `current` (native) or an external read-only worker (e.g. `opencode/<model>`, `claude/haiku`, `agy/<model>`).
+3. **Worker `cheap`:** basic/mechanical tasks.
+4. **Worker `mid`:** medium tasks.
+5. **Worker `strong`:** complex tasks and escalation.
+
+## Save Profile
+Persist the active harness's profile immediately (never write secrets):
+```sh
+python3 -I <DOTFILES_SKILLS>/herdr-delegate/scripts/herdr_delegate.py save-routing '<json>'
+```
+(`<DOTFILES_SKILLS>` is the `skills/` root containing `plan-tasks` and `herdr-delegate`.)
+
+Profile schema:
+```json
+{
+  "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+  "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+  "workers": {
+    "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+    "mid": {"agent": "current", "tier": "mid"},
+    "strong": {"agent": "current", "tier": "strong"}
+  }
+}
+```
+Any slot can target `current`, `opencode`, `claude`, `agy`, `codex`, or `custom` (`"cmd": [...]`), plus optional `"on": "<machine>"`.
+
+`save-routing` returns `needs_delegate` and `external_slots`: `false` = all slots run natively; `true` = slots in `external_slots` run via `hc` (`herdr-delegate`), while `"current"` slots remain native.
+
+## Setup-Only Requests
+If the user asked for setup only (e.g. "vamos só fazer o setup"), report the saved `[<current_harness>]` profile (`needs_delegate` and `external_slots`) and **stop** — do not ask for a task scope or launch a planner.

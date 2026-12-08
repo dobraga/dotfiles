@@ -13,16 +13,10 @@ description: >-
 Loaded once, this text stays in context: do not invoke plan-tasks again to review, run or close a plan.
 
 ## 1. Configure routing (per harness) & write the plan
-Run `python3 -I <SKILL_DIR>/../herdr-delegate/scripts/herdr_delegate.py discover` first (`<SKILL_DIR>` = this file's directory). Routing profiles are stored **per harness** (`agy`, `claude`, `opencode`, `codex`, `default`) in `~/.config/herdr-delegate/routing.json` (`version: 2`).
+Run `python3 -I <SKILL_DIR>/../herdr-delegate/scripts/herdr_delegate.py discover` first (`<SKILL_DIR>` = this file's directory).
 
-- **If `saved_routing` exists for `current_harness`:** ask 1 question (the saved `[<current_harness>]` preset — naming `planner`, `explorer`, `workers` and whether `herdr-delegate` is needed — first and recommended, or `Change routing`).
-- **If `saved_routing` is null, or after Change:** **never bundle roles into a single combo question** (no "All native" / "Cheap on opencode" catch-all). Ask **one separate question per slot**, batched into as few multi-question (tabbed) tool calls as your question tool allows (all 5 tabs in one call if supported; if capped at 4 questions per call like Claude Code's AskUserQuestion, send 4 tabs then the 5th — never 1-per-turn and never bundled into a combo), populating options directly from live `discover` results (`current` + installed agents and real models from `opencode.models`, `agy.models`, `claude`, `codex`):
-  1. **Planner** (e.g. `current` with tier/effort like `strong/high`, `strong/medium`, `mid/high`, or an external agent/model; skip if tier/effort was named in the request).
-  2. **Explorer (read-only research)** (`current`, `opencode/<model>`, `claude/haiku`, `agy/<model>`, etc.).
-  3. **Worker `cheap`** (basic tasks).
-  4. **Worker `mid`** (medium tasks).
-  5. **Worker `strong`** (complex tasks / escalation).
-  Save immediately via `python3 -I <SKILL_DIR>/../herdr-delegate/scripts/herdr_delegate.py save-routing '<json>'`. If the user asked for setup only (e.g. "vamos só fazer o setup"), report the saved profile (`needs_delegate`/`external_slots`) and **stop** without asking for a task scope or starting a planner.
+- **If `saved_routing` exists for `current_harness` (and the user did not ask to redo setup):** ask 1 question — keep the saved `[<current_harness>]` preset (naming `planner`, `explorer`, `workers` and `needs_delegate`, recommended) or `Change routing`.
+- **If `saved_routing` is null, user picks `Change routing`, or asks to run/redo setup:** read `<SKILL_DIR>/setup.md` and follow it.
 
 `needs_delegate` and `external_slots` from `discover`/`save-routing` decide automatically whether `herdr-delegate` runs: `false` = 100% native subagents; `true` = slots in `external_slots` run via `herdr-delegate` (`hc`), while `"current"` slots run natively.
 
