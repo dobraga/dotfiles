@@ -149,6 +149,8 @@ def _validate_slot(slot: Any, label: str) -> dict[str, Any]:
         if effort not in VALID_EFFORTS:
             raise ValueError(f"{label}.effort must be one of {VALID_EFFORTS}, got {effort!r}")
         out["effort"] = effort
+    if agent != "custom" and "effort" not in out:
+        raise ValueError(f"{label}.effort is required when agent is {agent!r}")
 
     cmd = slot.get("cmd")
     if agent == "custom":

@@ -34,7 +34,7 @@ The orchestrating session (not the planner) reports the plan once: its absolute 
 
 ## 4. Execute
 Before the first group, run `python3 -I <SKILL_DIR>/verify_plan.py --baseline <plan path>` (records HEAD and `git status` in the spec). Run groups in `depends on` order, dispatching every task in a group concurrently according to `workers[row.model]` in the active harness's profile (default `{"agent": "current"}`):
-- **`agent == "current"`:** start a native subagent passing `workers[row.model].model` (from the active profile in `routing.json`) and the row's `effort`.
+- **`agent == "current"`:** start a native subagent passing `workers[row.model].model` and `workers[row.model].effort` (from the active profile in `routing.json`, or higher on escalation).
 - **`agent != "current"`:** follow `<SKILL_DIR>/../herdr-delegate/SKILL.md` (`herdr_delegate.py launch --name <slug>-<id> --cwd <repo> --tier <row.model> --task-id <id>` with only that task's slice of the spec; wait via `hc wait --children all`; allow 1 `hc send` follow-up on check failure before escalating; clean up accepted workers with `hc kill && hc rm`).
 Each worker reads in the spec (legacy: the plan) only its row, its check lines, Task detail, Tests and Target text plus the Context lines they cite (locate them with `rg -n '^#'`, never read the whole spec); it runs its checks last and returns their output. Never run a multi-group plan inline.
 
