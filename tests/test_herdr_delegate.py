@@ -63,16 +63,16 @@ def test_detect_harness_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_save_and_load_routing_per_harness_v2(tmp_path: Path) -> None:
     cfg = tmp_path / "nested" / "routing.json"
     agy_profile = {
-        "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+        "planner": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
         "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
         "workers": {
             "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-            "mid": {"agent": "current", "tier": "mid"},
-            "strong": {"agent": "current", "tier": "strong"},
+            "mid": {"agent": "current", "model": "gemini-4-argon"},
+            "strong": {"agent": "current", "model": "gemini-4-neon-high"},
         },
     }
     claude_profile = {
-        "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+        "planner": {"agent": "current", "model": "opus", "effort": "high"},
         "workers": {"cheap": {"agent": "claude", "model": "haiku"}},
     }
     hd.save_routing(agy_profile, cfg, harness="agy")
@@ -96,12 +96,13 @@ def test_save_and_load_routing_per_harness_v2(tmp_path: Path) -> None:
     "bad",
     [
         "not-a-dict",
-        {"planner": {"agent": "unknown"}, "workers": {"cheap": {"agent": "claude"}}},
-        {"planner": {"agent": "current"}, "workers": {}},
-        {"planner": {"agent": "current"}, "workers": {"invalid-tier": {"agent": "claude"}}},
-        {"planner": {"agent": "current"}, "workers": {"cheap": {"agent": "opencode"}}},
-        {"planner": {"agent": "current"}, "workers": {"cheap": {"agent": "claude", "effort": "turbo"}}},
-        {"planner": {"agent": "current", "tier": "bad"}, "workers": {"cheap": {"agent": "current"}}},
+        {"planner": {"agent": "unknown", "model": "x"}, "workers": {"cheap": {"agent": "claude", "model": "haiku"}}},
+        {"planner": {"agent": "current", "model": "opus"}, "workers": {}},
+        {"planner": {"agent": "current", "model": "opus"}, "workers": {"invalid-tier": {"agent": "claude", "model": "haiku"}}},
+        {"planner": {"agent": "current", "model": "opus"}, "workers": {"cheap": {"agent": "opencode"}}},
+        {"planner": {"agent": "current"}, "workers": {"cheap": {"agent": "current", "model": "haiku"}}},
+        {"planner": {"agent": "current", "model": "opus"}, "workers": {"cheap": {"agent": "current"}}},
+        {"planner": {"agent": "current", "model": "opus"}, "workers": {"cheap": {"agent": "claude", "model": "haiku", "effort": "turbo"}}},
     ],
 )
 def test_validate_profile_rejects_invalid_inputs(bad: object) -> None:
@@ -111,18 +112,21 @@ def test_validate_profile_rejects_invalid_inputs(bad: object) -> None:
 
 def test_analyze_delegation_native_vs_external() -> None:
     native = {
-        "planner": {"agent": "current", "tier": "strong"},
-        "explorer": {"agent": "current", "tier": "cheap"},
-        "workers": {"cheap": {"agent": "current"}, "strong": {"agent": "current"}},
+        "planner": {"agent": "current", "model": "opus"},
+        "explorer": {"agent": "current", "model": "haiku"},
+        "workers": {
+            "cheap": {"agent": "current", "model": "haiku"},
+            "strong": {"agent": "current", "model": "opus"},
+        },
     }
     assert hd.analyze_delegation(native) == (False, [])
 
     mixed = {
-        "planner": {"agent": "current", "tier": "strong"},
+        "planner": {"agent": "current", "model": "opus"},
         "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
         "workers": {
             "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-            "strong": {"agent": "current", "tier": "strong"},
+            "strong": {"agent": "current", "model": "opus"},
         },
     }
     assert hd.analyze_delegation(mixed) == (True, ["explorer", "workers.cheap"])
@@ -134,7 +138,7 @@ def test_discover_env_reports_harness_profiles_and_delegation(
     cfg = tmp_path / "routing.json"
     hd.save_routing(
         {
-            "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+            "planner": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
             "workers": {"cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}},
         },
         cfg,
@@ -142,8 +146,8 @@ def test_discover_env_reports_harness_profiles_and_delegation(
     )
     hd.save_routing(
         {
-            "planner": {"agent": "current", "tier": "strong"},
-            "workers": {"cheap": {"agent": "current", "tier": "cheap"}},
+            "planner": {"agent": "current", "model": "opus"},
+            "workers": {"cheap": {"agent": "current", "model": "haiku"}},
         },
         cfg,
         harness="claude",
@@ -291,7 +295,7 @@ def test_cli_launch_dry_run_resolves_harness_explorer_and_machine(tmp_path: Path
     cfg = tmp_path / "routing.json"
     hd.save_routing(
         {
-            "planner": {"agent": "current"},
+            "planner": {"agent": "current", "model": "gemini-4-neon-high"},
             "workers": {
                 "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "on": "gpu-box"},
             },
@@ -301,7 +305,7 @@ def test_cli_launch_dry_run_resolves_harness_explorer_and_machine(tmp_path: Path
     )
     hd.save_routing(
         {
-            "planner": {"agent": "current"},
+            "planner": {"agent": "current", "model": "opencode-go/glm-5.3-flash"},
             "explorer": {"agent": "custom", "cmd": ["my-exp", "--flag"]},
             "workers": {"cheap": {"agent": "claude", "model": "haiku"}},
         },

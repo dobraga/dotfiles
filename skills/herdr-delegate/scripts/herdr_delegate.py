@@ -136,19 +136,13 @@ def _validate_slot(slot: Any, label: str) -> dict[str, Any]:
         raise ValueError(f"{label}.agent must be one of {VALID_AGENTS}, got {agent!r}")
     out: dict[str, Any] = {"agent": agent}
 
-    tier = slot.get("tier")
-    if tier is not None:
-        if tier not in VALID_TIERS:
-            raise ValueError(f"{label}.tier must be one of {VALID_TIERS}, got {tier!r}")
-        out["tier"] = tier
-
     model = slot.get("model")
     if model is not None:
         if not isinstance(model, str) or not model.strip():
             raise ValueError(f"{label}.model must be a non-empty string when provided")
         out["model"] = model.strip()
-    if agent == "opencode" and not out.get("model"):
-        raise ValueError(f"{label}.model is required when agent is 'opencode'")
+    if agent != "custom" and not out.get("model"):
+        raise ValueError(f"{label}.model is required when agent is {agent!r}")
 
     effort = slot.get("effort")
     if effort is not None:

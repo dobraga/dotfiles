@@ -10,11 +10,13 @@ Configures the active harness's profile (`current_harness`; override with `--har
 - Populate every tab's choices directly from the live `discover` output (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`).
 
 ## The 5 Tabs
-1. **Planner:** `current` with tier/effort (e.g. `strong/high`, `strong/medium`, `mid/high`) or an external agent/model. (Skip if tier/effort was explicitly named in the user's request.)
-2. **Explorer (read-only research):** `current` (native) or an external read-only worker (e.g. `opencode/<model>`, `claude/haiku`, `agy/<model>`).
-3. **Worker `cheap`:** basic/mechanical tasks.
-4. **Worker `mid`:** medium tasks.
-5. **Worker `strong`:** complex tasks and escalation.
+**Every tab must pick a concrete `model`** (even when `agent == "current"`, e.g. `current/opus`, `current/sonnet`, `current/haiku`, `current/fable` in Claude Code; `current/gemini-4-neon-high`, `current/gemini-4-argon`, `current/gemini-4-hydrogen-high` in AGY) — never save abstract `"tier"` without `"model"`.
+
+1. **Planner:** `current` with concrete `model` + `effort` (e.g. `opus` + `high`/`medium`, or `gemini-4-neon-high`) or an external agent/model. (Skip if explicitly named in the user's request.)
+2. **Explorer (read-only research):** `current/<model>` or an external read-only worker (e.g. `opencode/<model>`, `claude/haiku`, `agy/<model>`).
+3. **Worker `cheap`:** basic/mechanical tasks (`agent` + concrete `model`).
+4. **Worker `mid`:** medium tasks (`agent` + concrete `model`).
+5. **Worker `strong`:** complex tasks and escalation (`agent` + concrete `model`).
 
 ## Save Profile
 Persist the active harness's profile immediately (never write secrets):
@@ -26,7 +28,7 @@ python3 -I <DOTFILES_SKILLS>/herdr-delegate/scripts/herdr_delegate.py save-routi
 Profile schema:
 ```json
 {
-  "planner": {"agent": "current", "tier": "strong", "model": "opus", "effort": "high"},
+  "planner": {"agent": "current", "model": "opus", "effort": "high"},
   "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
   "workers": {
     "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
