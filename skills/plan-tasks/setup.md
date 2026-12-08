@@ -1,6 +1,6 @@
 # Routing Setup Wizard (`plan-tasks` & `herdr-delegate`)
 
-Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/herdr-delegate/routing.json` (`version: 2`).
+Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/herdr-delegate/routing.json` (`version: 2`) — the **single source of truth** for all `/plan-tasks` and `/herdr-delegate` models (both `"current"` native slots and external `hc` slots). Every slot stores a concrete `"model"` (e.g. `"opus"`, `"sonnet"`, `"haiku"`, `"gemini-4-neon-high"`, `"opencode-go/deepseek-v4.1-flash"`) plus optional `"effort"` (and optional `workers.xstrong`).
 
 ## Rules
 - **Never bundle roles into a single combo question** (no "All native" / "Cheap on opencode" catch-all).
@@ -26,12 +26,12 @@ python3 -I <DOTFILES_SKILLS>/herdr-delegate/scripts/herdr_delegate.py save-routi
 Profile schema:
 ```json
 {
-  "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+  "planner": {"agent": "current", "tier": "strong", "model": "opus", "effort": "high"},
   "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
   "workers": {
     "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-    "mid": {"agent": "current", "tier": "mid"},
-    "strong": {"agent": "current", "tier": "strong"}
+    "mid": {"agent": "current", "model": "sonnet"},
+    "strong": {"agent": "current", "model": "opus"}
   }
 }
 ```

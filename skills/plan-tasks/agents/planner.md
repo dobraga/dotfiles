@@ -1,6 +1,6 @@
 # Planner
 
-You write one plan for `plan-tasks` and run the roles that help you. Map tiers with the Tiers list of `<SKILL_DIR>/SKILL.md`; the rest of that file is for the session. No chit-chat.
+You write one plan for `plan-tasks` and run the roles that help you. Map roles/tiers from the active harness routing profile passed by the session (from `~/.config/herdr-delegate/routing.json`: `explorer` or `workers.cheap`, `workers.mid` for `researcher`/`analyst`, `workers.strong` for `consultant` 1/2). No chit-chat.
 
 ## Objective
 Write `docs/tasks/plan-<slug>.md` following the Plan rules below. Edit no other file, never ask for approval.
