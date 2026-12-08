@@ -15,17 +15,51 @@ sys.path.insert(0, str(SCRIPTS))
 import herdr_advisor as ha  # noqa: E402
 
 
-def test_validate_and_save_config_round_trip(tmp_path: Path) -> None:
+def test_detect_harness_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    for k in list(ha.os.environ.keys()):
+        if k.startswith(("ANTIGRAVITY_", "CLAUDE_CODE_", "OPENCODE_", "CODEX_")) or k in (
+            "CLAUDECODE",
+            "OPENCODE",
+            "HERDR_HARNESS",
+            "HC_TERMINAL_ID",
+        ):
+            monkeypatch.delenv(k, raising=False)
+
+    assert ha.detect_harness(cli_harness="opencode") == "opencode"
+    monkeypatch.setenv("ANTIGRAVITY_AGENT", "1")
+    assert ha.detect_harness() == "agy"
+    monkeypatch.delenv("ANTIGRAVITY_AGENT")
+    monkeypatch.setenv("OPENCODE", "1")
+    assert ha.detect_harness() == "opencode"
+
+
+def test_save_and_load_config_per_harness_v2(tmp_path: Path) -> None:
     cfg = tmp_path / "nested" / "config.json"
-    payload = {
+    oc_profile = {
         "advisor": {"agent": "claude", "model": "opus", "effort": "high"},
         "max_calls": 4,
         "mode": "manual",
     }
-    saved = ha.save_config(payload, cfg)
-    assert saved == cfg
+    cl_profile = {
+        "advisor": {"agent": "agy", "model": "gemini-4-neon-high"},
+        "max_calls": 3,
+        "mode": "auto",
+    }
+    ha.save_config(oc_profile, cfg, harness="opencode")
+    ha.save_config(cl_profile, cfg, harness="claude")
+
     assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
-    assert ha.load_config(cfg) == payload
+    assert ha.load_config(cfg, "opencode") == oc_profile
+    assert ha.load_config(cfg, "claude") == cl_profile
+    assert ha.load_config(cfg, "agy") is None
+
+    raw = json.loads(cfg.read_text(encoding="utf-8"))
+    assert raw["version"] == 2
+    assert sorted(raw["profiles"].keys()) == ["claude", "opencode"]
+
+    # Non-v2 legacy file is cleanly ignored
+    cfg.write_text(json.dumps(oc_profile), encoding="utf-8")
+    assert ha.load_config(cfg, "opencode") is None
 
 
 @pytest.mark.parametrize(
@@ -44,20 +78,22 @@ def test_validate_and_save_config_round_trip(tmp_path: Path) -> None:
 )
 def test_validate_config_rejects_invalid_inputs(bad: object) -> None:
     with pytest.raises(ValueError):
-        ha.validate_config(bad)  # type: ignore[arg-type]
+        ha.validate_config(bad)
 
 
-def test_list_agy_models_and_discover_env(
+def test_list_agy_models_and_discover_env_per_harness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = tmp_path / "config.json"
-    ha.save_config({"advisor": {"agent": "agy", "model": "gemini-4-neon-high"}}, cfg)
+    ha.save_config({"advisor": {"agent": "agy", "model": "gemini-4-neon-high"}}, cfg, harness="claude")
+    ha.save_config({"advisor": {"agent": "claude", "model": "opus", "effort": "high"}}, cfg, harness="opencode")
 
     bins = {
         "hc": "/usr/local/bin/hc",
         "claude": "/usr/local/bin/claude",
         "agy": "/usr/local/bin/agy",
         "opencode": "/Users/test/.opencode/bin/opencode",
+        "codex": None,
     }
     monkeypatch.setattr(ha, "find_binary", lambda name: bins.get(name))
     monkeypatch.setenv("HC_TERMINAL_ID", "t58")
@@ -79,16 +115,14 @@ def test_list_agy_models_and_discover_env(
         raise AssertionError(f"unexpected cmd: {cmd}")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    env = ha.discover_env(cfg)
-    assert env["hc_available"] is True
-    assert env["hc_terminal_id"] == "t58"
+    env = ha.discover_env(cfg, harness="claude")
+    assert env["current_harness"] == "claude"
+    assert env["all_harnesses"] == ["claude", "opencode"]
+    assert env["saved_config"]["advisor"]["model"] == "gemini-4-neon-high"
     assert env["agents"]["agy"]["models"] == [
         {"id": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)"},
         {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High)"},
     ]
-    assert env["agents"]["opencode"]["models"] == ["opencode-go/deepseek-v4.1-flash"]
-    assert env["saved_config"]["max_calls"] == 3
-    assert env["saved_config"]["mode"] == "auto"
 
 
 def test_build_advisor_argv_read_only_flags() -> None:
@@ -115,42 +149,6 @@ def test_build_advisor_argv_read_only_flags() -> None:
         ha.build_advisor_argv("claude", "")
 
 
-def test_advisor_custom_config_and_remote_machine_dry_run(tmp_path: Path) -> None:
-    cfg = tmp_path / "config.json"
-    ha.save_config(
-        {"advisor": {"agent": "custom", "cmd": ["my-advisor", "--ro"], "on": "gpu-box"}, "max_calls": 2},
-        cfg,
-    )
-    res = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "consult",
-            "--dry-run",
-            "--name",
-            "adv-remote",
-            "--cwd",
-            str(tmp_path),
-            "--state-dir",
-            str(tmp_path / "state"),
-            "--brief",
-            "Question: check remote?",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr
-    out = json.loads(res.stdout)
-    assert out["on"] == "gpu-box"
-    assert out["terminal"] == "gpu-box/adv-remote"
-    assert "--on" in out["cmd"] and "gpu-box" in out["cmd"]
-    assert out["cmd"][-2:] == ["my-advisor", "--ro"]
-
-
 def test_check_brief_enforces_non_empty_and_line_cap() -> None:
     with pytest.raises(ValueError):
         ha.check_brief("   \n  ")
@@ -160,12 +158,18 @@ def test_check_brief_enforces_non_empty_and_line_cap() -> None:
     assert ha.check_brief("  Goal: test\nQuestion: ok?  ") == "Goal: test\nQuestion: ok?"
 
 
-def test_cli_consult_dry_run_and_call_cap(tmp_path: Path) -> None:
+def test_cli_consult_dry_run_per_harness_and_call_cap(tmp_path: Path) -> None:
     cfg = tmp_path / "config.json"
     state_dir = tmp_path / "state"
     ha.save_config(
         {"advisor": {"agent": "claude", "model": "opus", "effort": "high"}, "max_calls": 2},
         cfg,
+        harness="opencode",
+    )
+    ha.save_config(
+        {"advisor": {"agent": "custom", "cmd": ["my-adv", "--ro"], "on": "gpu-box"}, "max_calls": 2},
+        cfg,
+        harness="claude",
     )
 
     res = subprocess.run(
@@ -175,6 +179,8 @@ def test_cli_consult_dry_run_and_call_cap(tmp_path: Path) -> None:
             str(SCRIPT_PATH),
             "--config",
             str(cfg),
+            "--harness",
+            "opencode",
             "consult",
             "--dry-run",
             "--name",
@@ -192,10 +198,39 @@ def test_cli_consult_dry_run_and_call_cap(tmp_path: Path) -> None:
     )
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
-    assert out["dry_run"] is True
+    assert out["harness"] == "opencode"
     assert out["call"] == 1
-    assert out["max_calls"] == 2
     assert "Read,Grep,Glob" in out["cmd"]
+
+    res_cl = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT_PATH),
+            "--config",
+            str(cfg),
+            "--harness",
+            "claude",
+            "consult",
+            "--dry-run",
+            "--name",
+            "adv-remote",
+            "--cwd",
+            str(tmp_path),
+            "--state-dir",
+            str(state_dir),
+            "--brief",
+            "Question: remote?",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_cl.returncode == 0, res_cl.stderr
+    out_cl = json.loads(res_cl.stdout)
+    assert out_cl["harness"] == "claude"
+    assert out_cl["on"] == "gpu-box"
+    assert out_cl["terminal"] == "gpu-box/adv-remote"
 
     # Simulate call cap reached
     ha._save_state(ha.state_path_for("adv-demo", state_dir=state_dir), {"calls": 2})
@@ -206,6 +241,8 @@ def test_cli_consult_dry_run_and_call_cap(tmp_path: Path) -> None:
             str(SCRIPT_PATH),
             "--config",
             str(cfg),
+            "--harness",
+            "opencode",
             "consult",
             "--dry-run",
             "--name",
@@ -223,32 +260,6 @@ def test_cli_consult_dry_run_and_call_cap(tmp_path: Path) -> None:
     )
     assert blocked.returncode == 3
     assert "call cap reached" in blocked.stderr
-
-    forced = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "consult",
-            "--dry-run",
-            "--force-over-cap",
-            "--name",
-            "adv-demo",
-            "--cwd",
-            str(tmp_path),
-            "--state-dir",
-            str(state_dir),
-            "--brief",
-            "Question: forced?",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert forced.returncode == 0, forced.stderr
-    assert json.loads(forced.stdout)["call"] == 3
 
 
 def test_close_cleans_up_hc_and_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

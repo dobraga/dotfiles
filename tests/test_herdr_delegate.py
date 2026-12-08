@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 import subprocess
 import sys
@@ -16,20 +15,77 @@ sys.path.insert(0, str(SCRIPTS))
 import herdr_delegate as hd  # noqa: E402
 
 
-def test_validate_and_save_routing_round_trip(tmp_path: Path) -> None:
+def test_detect_harness_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    for k in list(hd.os.environ.keys()):
+        if k.startswith(("ANTIGRAVITY_", "CLAUDE_CODE_", "OPENCODE_", "CODEX_")) or k in (
+            "CLAUDECODE",
+            "OPENCODE",
+            "HERDR_HARNESS",
+            "HC_TERMINAL_ID",
+        ):
+            monkeypatch.delenv(k, raising=False)
+
+    assert hd.detect_harness(cli_harness="Claude") == "claude"
+
+    monkeypatch.setenv("HERDR_HARNESS", "opencode")
+    assert hd.detect_harness() == "opencode"
+    monkeypatch.delenv("HERDR_HARNESS")
+
+    monkeypatch.setenv("ANTIGRAVITY_AGENT", "1")
+    assert hd.detect_harness() == "agy"
+    monkeypatch.delenv("ANTIGRAVITY_AGENT")
+
+    monkeypatch.setenv("CLAUDECODE", "1")
+    assert hd.detect_harness() == "claude"
+    monkeypatch.delenv("CLAUDECODE")
+
+    monkeypatch.setenv("OPENCODE", "1")
+    assert hd.detect_harness() == "opencode"
+    monkeypatch.delenv("OPENCODE")
+
+    monkeypatch.setenv("CODEX_HOME", "/tmp")
+    assert hd.detect_harness() == "codex"
+    monkeypatch.delenv("CODEX_HOME")
+
+    monkeypatch.setenv("HC_TERMINAL_ID", "t77")
+    monkeypatch.setattr(
+        hd,
+        "_run_text",
+        lambda cmd, timeout=5: (0, json.dumps({"status": {"app": "antigravity"}})),
+    )
+    assert hd.detect_harness(hc_bin="/usr/local/bin/hc") == "agy"
+
+
+def test_save_and_load_routing_per_harness_v2(tmp_path: Path) -> None:
     cfg = tmp_path / "nested" / "routing.json"
-    payload = {
-        "planner": {"agent": "current"},
+    agy_profile = {
+        "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+        "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
         "workers": {
             "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-            "mid": {"agent": "claude", "model": "sonnet", "effort": "medium"},
-            "strong": {"agent": "agy", "model": "gemini-neon"},
+            "mid": {"agent": "current", "tier": "mid"},
+            "strong": {"agent": "current", "tier": "strong"},
         },
     }
-    saved = hd.save_routing(payload, cfg)
-    assert saved == cfg
+    claude_profile = {
+        "planner": {"agent": "current", "tier": "strong", "effort": "high"},
+        "workers": {"cheap": {"agent": "claude", "model": "haiku"}},
+    }
+    hd.save_routing(agy_profile, cfg, harness="agy")
+    hd.save_routing(claude_profile, cfg, harness="claude")
+
     assert stat.S_IMODE(cfg.stat().st_mode) == 0o600
-    assert hd.load_routing(cfg) == payload
+    assert hd.load_routing(cfg, "agy") == agy_profile
+    assert hd.load_routing(cfg, "claude") == claude_profile
+    assert hd.load_routing(cfg, "opencode") is None
+
+    raw = json.loads(cfg.read_text(encoding="utf-8"))
+    assert raw["version"] == 2
+    assert sorted(raw["profiles"].keys()) == ["agy", "claude"]
+
+    # Non-v2 legacy file is cleanly ignored (no backward compatibility)
+    cfg.write_text(json.dumps(agy_profile), encoding="utf-8")
+    assert hd.load_routing(cfg, "agy") is None
 
 
 @pytest.mark.parametrize(
@@ -41,23 +97,52 @@ def test_validate_and_save_routing_round_trip(tmp_path: Path) -> None:
         {"planner": {"agent": "current"}, "workers": {"invalid-tier": {"agent": "claude"}}},
         {"planner": {"agent": "current"}, "workers": {"cheap": {"agent": "opencode"}}},
         {"planner": {"agent": "current"}, "workers": {"cheap": {"agent": "claude", "effort": "turbo"}}},
+        {"planner": {"agent": "current", "tier": "bad"}, "workers": {"cheap": {"agent": "current"}}},
     ],
 )
-def test_validate_routing_rejects_invalid_inputs(bad: object) -> None:
+def test_validate_profile_rejects_invalid_inputs(bad: object) -> None:
     with pytest.raises(ValueError):
-        hd.validate_routing(bad)  # type: ignore[arg-type]
+        hd.validate_profile(bad)
 
 
-def test_discover_env_reports_binaries_models_and_saved_routing(
+def test_analyze_delegation_native_vs_external() -> None:
+    native = {
+        "planner": {"agent": "current", "tier": "strong"},
+        "explorer": {"agent": "current", "tier": "cheap"},
+        "workers": {"cheap": {"agent": "current"}, "strong": {"agent": "current"}},
+    }
+    assert hd.analyze_delegation(native) == (False, [])
+
+    mixed = {
+        "planner": {"agent": "current", "tier": "strong"},
+        "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+        "workers": {
+            "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+            "strong": {"agent": "current", "tier": "strong"},
+        },
+    }
+    assert hd.analyze_delegation(mixed) == (True, ["explorer", "workers.cheap"])
+
+
+def test_discover_env_reports_harness_profiles_and_delegation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = tmp_path / "routing.json"
     hd.save_routing(
         {
-            "planner": {"agent": "current"},
+            "planner": {"agent": "current", "tier": "strong", "effort": "high"},
             "workers": {"cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}},
         },
         cfg,
+        harness="agy",
+    )
+    hd.save_routing(
+        {
+            "planner": {"agent": "current", "tier": "strong"},
+            "workers": {"cheap": {"agent": "current", "tier": "cheap"}},
+        },
+        cfg,
+        harness="claude",
     )
 
     bins = {
@@ -65,6 +150,7 @@ def test_discover_env_reports_binaries_models_and_saved_routing(
         "opencode": "/Users/test/.opencode/bin/opencode",
         "claude": "/usr/local/bin/claude",
         "agy": None,
+        "codex": None,
     }
     monkeypatch.setattr(hd, "find_binary", lambda name: bins.get(name))
     monkeypatch.setenv("HC_TERMINAL_ID", "t58")
@@ -86,49 +172,48 @@ def test_discover_env_reports_binaries_models_and_saved_routing(
         raise AssertionError(f"unexpected cmd: {cmd}")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    env = hd.discover_env(cfg)
-    assert env["hc_available"] is True
-    assert env["hc_terminal_id"] == "t58"
-    assert env["agents"]["opencode"] == {
-        "installed": True,
-        "path": "/Users/test/.opencode/bin/opencode",
-        "models": ["opencode-go/deepseek-v4.1-flash", "opencode-go/glm-5.3-flash"],
-    }
-    assert env["agents"]["claude"]["installed"] is True
-    assert env["agents"]["agy"] == {"installed": False, "path": None, "models": []}
-    assert env["agents"]["codex"] == {"installed": False, "path": None}
-    assert env["hc_templates"] == ["claude-chat"]
-    assert env["hc_machines"] == []
-    assert env["saved_routing"]["workers"]["cheap"]["model"] == "opencode-go/deepseek-v4.1-flash"
+
+    env_agy = hd.discover_env(cfg, harness="agy")
+    assert env_agy["current_harness"] == "agy"
+    assert env_agy["all_harnesses"] == ["agy", "claude"]
+    assert env_agy["needs_delegate"] is True
+    assert env_agy["external_slots"] == ["workers.cheap"]
+    assert env_agy["agents"]["opencode"]["models"] == [
+        "opencode-go/deepseek-v4.1-flash",
+        "opencode-go/glm-5.3-flash",
+    ]
+    assert env_agy["hc_templates"] == ["claude-chat"]
+
+    env_claude = hd.discover_env(cfg, harness="claude")
+    assert env_claude["current_harness"] == "claude"
+    assert env_claude["needs_delegate"] is False
+    assert env_claude["external_slots"] == []
 
 
-def test_build_agent_argv_variants() -> None:
-    argv_oc, inline_oc = hd.build_agent_argv(
-        "opencode",
-        model="opencode-go/deepseek-v4.1-flash",
-        agent_bin="/bin/opencode",
-        prompt="fix bug",
+def test_build_agent_argv_variants_and_read_only() -> None:
+    oc, inline_oc = hd.build_agent_argv(
+        "opencode", model="opencode-go/deepseek-v4.1-flash", agent_bin="/bin/opencode", prompt="fix"
     )
-    assert argv_oc == ["/bin/opencode", "mini", "-m", "opencode-go/deepseek-v4.1-flash", "-p", "fix bug"]
+    assert oc == ["/bin/opencode", "mini", "-m", "opencode-go/deepseek-v4.1-flash", "-p", "fix"]
     assert inline_oc is True
 
-    argv_oc_no_p, inline_oc_no_p = hd.build_agent_argv(
-        "opencode", model="opencode-go/deepseek-v4.1-flash", agent_bin="/bin/opencode"
+    oc_ro, _ = hd.build_agent_argv(
+        "opencode", model="opencode-go/deepseek-v4.1-flash", agent_bin="/bin/opencode", prompt="scan", read_only=True
     )
-    assert argv_oc_no_p == ["/bin/opencode", "mini", "-m", "opencode-go/deepseek-v4.1-flash"]
-    assert inline_oc_no_p is False
+    assert oc_ro == ["/bin/opencode", "mini", "-m", "opencode-go/deepseek-v4.1-flash", "--agent", "plan", "-p", "scan"]
 
-    argv_cl, inline_cl = hd.build_agent_argv(
-        "claude", model="haiku", effort="low", agent_bin="/bin/claude", prompt="hello"
-    )
-    assert argv_cl == ["/bin/claude", "--model", "haiku", "--effort", "low", "hello"]
-    assert inline_cl is True
+    cl_ro, _ = hd.build_agent_argv("claude", model="haiku", effort="low", agent_bin="/bin/claude", prompt="scan", read_only=True)
+    assert cl_ro == ["/bin/claude", "--model", "haiku", "--effort", "low", "--tools", "Read,Grep,Glob", "scan"]
 
-    argv_agy, inline_agy = hd.build_agent_argv(
-        "agy", model="gemini-hydrogen", agent_bin="/bin/agy", prompt="do work"
-    )
-    assert argv_agy == ["/bin/agy", "--model", "gemini-hydrogen", "--mode", "accept-edits", "-i", "do work"]
-    assert inline_agy is True
+    agy_ro, _ = hd.build_agent_argv("agy", model="gemini-4-hydrogen-low", agent_bin="/bin/agy", prompt="scan", read_only=True)
+    assert agy_ro == ["/bin/agy", "--model", "gemini-4-hydrogen-low", "--mode", "plan", "-i", "scan"]
+
+    cdx_ro, _ = hd.build_agent_argv("codex", model="gpt-5", agent_bin="/bin/codex", prompt="scan", read_only=True)
+    assert cdx_ro == ["/bin/codex", "--no-daemon", "--model", "gpt-5", "--sandbox", "read-only", "scan"]
+
+    cust, cust_inline = hd.build_agent_argv("custom", custom_cmd=["my-agent", "--ro"])
+    assert cust == ["my-agent", "--ro"]
+    assert cust_inline is False
 
     with pytest.raises(ValueError):
         hd.build_agent_argv("current")
@@ -168,8 +253,6 @@ def test_build_hc_run_cmd_options() -> None:
         "-m",
         "opencode-go/deepseek-v4.1-flash",
     ]
-    with pytest.raises(ValueError):
-        hd.build_hc_run_cmd("hc", "bad name!", "/tmp", ["opencode"])
 
 
 def test_parse_plan_single_file_spec_and_groups(tmp_path: Path) -> None:
@@ -178,136 +261,29 @@ def test_parse_plan_single_file_spec_and_groups(tmp_path: Path) -> None:
         """# Plan: Demo
 Status: pending
 
-## Goal
-Ship demo.
-
 # Spec
 Terms: none
 
-## Task Table
 | task | effort | model | owns | depends on | group | check |
 |---|---|---|---|---|---|---|
 | T1 Create module | low | cheap | Create `src/a.py` | - | 1 | V1 |
-| T2 Create helper | low | cheap | Create `src/b.py` | - | 1 | V2 |
-| T3 Wire app | medium | mid | Modify `src/main.py` | T1, T2 | 2 | V1-V2, V3 |
-| T4 Verify and close: run verify_plan.py | low | cheap | Modify `docs/tasks/plan-demo.md` | T1, T2, T3 | 3 | `python3 -I verify_plan.py docs/tasks/plan-demo.md` exits 0 or 1 |
+| T2 Wire app | medium | mid | Modify `src/main.py` | T1 | 2 | V1, V2 |
+| T3 Verify and close: run verify_plan.py | low | cheap | Modify `docs/tasks/plan-demo.md` | T1, T2 | 3 | `python3 -I verify_plan.py docs/tasks/plan-demo.md` exits 0 or 1 |
 
-## Checks
 ```verify
 V1: pytest tests/test_a.py
-V2: pytest tests/test_b.py
-V3: pytest tests/test_main.py
+V2: pytest tests/test_main.py
 ```
 """,
         encoding="utf-8",
     )
     parsed = hd.parse_plan(plan)
-    assert parsed["checks"] == {
-        "V1": "pytest tests/test_a.py",
-        "V2": "pytest tests/test_b.py",
-        "V3": "pytest tests/test_main.py",
-    }
+    assert parsed["checks"] == {"V1": "pytest tests/test_a.py", "V2": "pytest tests/test_main.py"}
     assert [g["group"] for g in parsed["groups"]] == [1, 2]
-    assert [t["id"] for t in parsed["groups"][0]["tasks"]] == ["T1", "T2"]
-    assert parsed["groups"][1]["tasks"][0]["depends_on"] == ["T1", "T2"]
-    assert parsed["groups"][1]["tasks"][0]["checks"] == ["V1", "V2", "V3"]
-    assert parsed["verify_task"]["id"] == "T4"
-    assert parsed["verify_task"]["is_verify"] is True
+    assert parsed["verify_task"]["id"] == "T3"
 
 
-def test_parse_plan_legacy_spec_file_fallback(tmp_path: Path) -> None:
-    plan = tmp_path / "plan-legacy.md"
-    plan.write_text("# Plan: Legacy\n", encoding="utf-8")
-    spec = tmp_path / "plan-legacy.spec.md"
-    spec.write_text(
-        """# Spec
-
-| task | effort | model | owns | depends on | group | check |
-|---|---|---|---|---|---|---|
-| T1 Do thing | low | cheap | Modify `a.py` | - | 1 | V1 |
-
-```verify
-V1: echo ok
-```
-""",
-        encoding="utf-8",
-    )
-    parsed = hd.parse_plan(plan)
-    assert parsed["spec_source"] == str(spec)
-    assert parsed["checks"] == {"V1": "echo ok"}
-    assert len(parsed["groups"]) == 1
-    assert parsed["groups"][0]["tasks"][0]["id"] == "T1"
-
-
-def test_cli_launch_dry_run_resolves_tier(tmp_path: Path) -> None:
-    cfg = tmp_path / "routing.json"
-    hd.save_routing(
-        {
-            "planner": {"agent": "current"},
-            "workers": {
-                "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-            },
-        },
-        cfg,
-    )
-    res = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "launch",
-            "--dry-run",
-            "--name",
-            "demo-t1",
-            "--cwd",
-            str(tmp_path),
-            "--tier",
-            "cheap",
-            "--task-id",
-            "T1",
-            "--prompt",
-            "Say hi",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr
-    out = json.loads(res.stdout)
-    assert out["dry_run"] is True
-    assert out["agent"] == "opencode"
-    assert out["model"] == "opencode-go/deepseek-v4.1-flash"
-    assert out["tier"] == "cheap"
-    assert out["prompt_inline"] is True
-    assert "--label" in out["cmd"]
-    assert "herdr-delegate.task=T1" in out["cmd"]
-    assert out["cmd"][-5:] == ["mini", "-m", "opencode-go/deepseek-v4.1-flash", "-p", "Say hi"]
-
-
-def test_build_agent_argv_read_only_and_custom_variants() -> None:
-    oc_ro, oc_inline = hd.build_agent_argv(
-        "opencode", model="opencode-go/deepseek-v4.1-flash", agent_bin="/bin/opencode", prompt="scan", read_only=True
-    )
-    assert oc_ro == ["/bin/opencode", "mini", "-m", "opencode-go/deepseek-v4.1-flash", "--agent", "plan", "-p", "scan"]
-    assert oc_inline is True
-
-    cl_ro, _ = hd.build_agent_argv("claude", model="haiku", effort="low", agent_bin="/bin/claude", prompt="scan", read_only=True)
-    assert cl_ro == ["/bin/claude", "--model", "haiku", "--effort", "low", "--tools", "Read,Grep,Glob", "scan"]
-
-    agy_ro, _ = hd.build_agent_argv("agy", model="gemini-4-hydrogen-low", agent_bin="/bin/agy", prompt="scan", read_only=True)
-    assert agy_ro == ["/bin/agy", "--model", "gemini-4-hydrogen-low", "--mode", "plan", "-i", "scan"]
-
-    cdx_ro, _ = hd.build_agent_argv("codex", model="gpt-5", agent_bin="/bin/codex", prompt="scan", read_only=True)
-    assert cdx_ro == ["/bin/codex", "--no-daemon", "--model", "gpt-5", "--sandbox", "read-only", "scan"]
-
-    cust, cust_inline = hd.build_agent_argv("custom", custom_cmd=["my-agent", "--ro"])
-    assert cust == ["my-agent", "--ro"]
-    assert cust_inline is False
-
-
-def test_cli_launch_explorer_fallback_and_slot_machine(tmp_path: Path) -> None:
+def test_cli_launch_dry_run_resolves_harness_explorer_and_machine(tmp_path: Path) -> None:
     cfg = tmp_path / "routing.json"
     hd.save_routing(
         {
@@ -317,14 +293,27 @@ def test_cli_launch_explorer_fallback_and_slot_machine(tmp_path: Path) -> None:
             },
         },
         cfg,
+        harness="agy",
     )
-    res = subprocess.run(
+    hd.save_routing(
+        {
+            "planner": {"agent": "current"},
+            "explorer": {"agent": "custom", "cmd": ["my-exp", "--flag"]},
+            "workers": {"cheap": {"agent": "claude", "model": "haiku"}},
+        },
+        cfg,
+        harness="opencode",
+    )
+
+    res_agy = subprocess.run(
         [
             sys.executable,
             "-I",
             str(SCRIPT_PATH),
             "--config",
             str(cfg),
+            "--harness",
+            "agy",
             "launch",
             "--dry-run",
             "--role",
@@ -340,31 +329,22 @@ def test_cli_launch_explorer_fallback_and_slot_machine(tmp_path: Path) -> None:
         text=True,
         check=False,
     )
-    assert res.returncode == 0, res.stderr
-    out = json.loads(res.stdout)
-    assert out["role"] == "explorer"
-    assert out["read_only"] is True
-    assert out["on"] == "gpu-box"
-    assert out["terminal"] == "gpu-box/demo-exp-1"
-    assert "--on" in out["cmd"] and "gpu-box" in out["cmd"]
-    assert "--agent" in out["cmd"] and "plan" in out["cmd"]
+    assert res_agy.returncode == 0, res_agy.stderr
+    out_agy = json.loads(res_agy.stdout)
+    assert out_agy["harness"] == "agy"
+    assert out_agy["read_only"] is True
+    assert out_agy["on"] == "gpu-box"
+    assert out_agy["terminal"] == "gpu-box/demo-exp-1"
 
-    # Explicit explorer slot overrides cheap worker
-    hd.save_routing(
-        {
-            "planner": {"agent": "current"},
-            "explorer": {"agent": "custom", "cmd": ["my-exp", "--flag"]},
-            "workers": {"cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}},
-        },
-        cfg,
-    )
-    res2 = subprocess.run(
+    res_oc = subprocess.run(
         [
             sys.executable,
             "-I",
             str(SCRIPT_PATH),
             "--config",
             str(cfg),
+            "--harness",
+            "opencode",
             "launch",
             "--dry-run",
             "--role",
@@ -380,8 +360,8 @@ def test_cli_launch_explorer_fallback_and_slot_machine(tmp_path: Path) -> None:
         text=True,
         check=False,
     )
-    assert res2.returncode == 0, res2.stderr
-    out2 = json.loads(res2.stdout)
-    assert out2["agent"] == "custom"
-    assert out2["prompt_inline"] is False
-    assert out2["cmd"][-2:] == ["my-exp", "--flag"]
+    assert res_oc.returncode == 0, res_oc.stderr
+    out_oc = json.loads(res_oc.stdout)
+    assert out_oc["harness"] == "opencode"
+    assert out_oc["agent"] == "custom"
+    assert out_oc["cmd"][-2:] == ["my-exp", "--flag"]

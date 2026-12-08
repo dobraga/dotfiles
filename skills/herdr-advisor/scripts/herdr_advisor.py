@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Herdr cross-agent read-only strategic advisor helper CLI.
 
-Discovers available advisor CLIs/models/machines, manages advisor presets,
-launches/reuses a persistent read-only `hc` terminal with a call cap, and
-captures the advisor's response.
+Discovers caller harness, available advisor CLIs/models/machines, manages v2
+per-harness advisor presets, launches/reuses a persistent read-only `hc`
+terminal with a call cap, and captures the advisor's response.
 """
 
 from __future__ import annotations
@@ -20,18 +20,20 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "herdr-advisor" / "config.json"
+CONFIG_VERSION = 2
 VALID_AGENTS = ("claude", "agy", "opencode", "codex", "custom")
 VALID_EFFORTS = ("low", "medium", "high", "xhigh")
 VALID_MODES = ("auto", "manual")
 DEFAULT_MAX_CALLS = 3
 MAX_BRIEF_LINES = 180
+HARNESS_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+HC_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 FALLBACK_BIN_DIRS = (
     Path.home() / ".opencode" / "bin",
     Path.home() / ".local" / "bin",
     Path("/opt/homebrew/bin"),
     Path("/usr/local/bin"),
 )
-HC_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 ADVISOR_SYSTEM_PROMPT = (
     "You are a senior read-only technical advisor. Never edit files or run destructive "
     "commands. Answer concisely (under 300 words): give concrete objections, root-cause "
@@ -62,19 +64,73 @@ def find_binary(name: str) -> str | None:
     return None
 
 
-def load_config(config_path: Path) -> dict[str, Any] | None:
-    """Load saved advisor config JSON if present and valid, else return None."""
-    if not config_path.is_file():
-        return None
+def _run_text(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
     try:
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else None
-    except (OSError, json.JSONDecodeError):
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        return res.returncode, res.stdout
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+def _normalize_harness(name: str) -> str:
+    cleaned = name.strip().lower()
+    if not HARNESS_NAME_RE.match(cleaned):
+        raise ValueError(f"invalid harness name {name!r}: must match {HARNESS_NAME_RE.pattern}")
+    return cleaned
+
+
+def _harness_from_app(app_name: str | None) -> str | None:
+    if not app_name:
         return None
+    low = app_name.strip().lower()
+    if low in ("antigravity", "agy"):
+        return "agy"
+    if low in ("claude", "claude-code"):
+        return "claude"
+    if low == "opencode":
+        return "opencode"
+    if low == "codex":
+        return "codex"
+    return None
+
+
+def detect_harness(cli_harness: str | None = None, hc_bin: str | None = None) -> str:
+    """Detect the active caller harness from override, env vars, or hc metadata."""
+    if cli_harness and cli_harness.strip():
+        return _normalize_harness(cli_harness)
+    env_harness = os.environ.get("HERDR_HARNESS")
+    if env_harness and env_harness.strip():
+        return _normalize_harness(env_harness)
+
+    keys = os.environ.keys()
+    if any(k.startswith("ANTIGRAVITY_") for k in keys):
+        return "agy"
+    if "CLAUDECODE" in os.environ or any(k.startswith("CLAUDE_CODE_") for k in keys):
+        return "claude"
+    if "OPENCODE" in os.environ or any(k.startswith("OPENCODE_") for k in keys):
+        return "opencode"
+    if any(k.startswith("CODEX_") for k in keys):
+        return "codex"
+
+    term_id = os.environ.get("HC_TERMINAL_ID")
+    hc = hc_bin or find_binary("hc")
+    if term_id and hc:
+        code, out = _run_text([hc, "get", term_id, "--json"], timeout=5)
+        if code == 0 and out.strip():
+            try:
+                info = json.loads(out)
+                if isinstance(info, dict):
+                    app = (info.get("status") or {}).get("app") or (info.get("foreground") or {}).get("name")
+                    mapped = _harness_from_app(app)
+                    if mapped:
+                        return mapped
+            except json.JSONDecodeError:
+                pass
+    return "default"
 
 
 def validate_config(data: Any) -> dict[str, Any]:
-    """Validate and normalize an advisor config dictionary."""
+    """Validate and normalize a single harness advisor profile dictionary."""
     if not isinstance(data, dict):
         raise ValueError("config must be a JSON object")
     adv = data.get("advisor")
@@ -124,9 +180,37 @@ def validate_config(data: Any) -> dict[str, Any]:
     return {"advisor": norm_adv, "max_calls": max_calls, "mode": mode}
 
 
-def save_config(data: dict[str, Any], config_path: Path) -> Path:
-    """Validate and atomically save advisor config JSON with 0600 permissions."""
+def load_config_store(config_path: Path) -> dict[str, Any]:
+    """Load v2 advisor config store, returning an empty store when missing or invalid."""
+    empty = {"version": CONFIG_VERSION, "profiles": {}}
+    if not config_path.is_file():
+        return empty
+    try:
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return empty
+    if (
+        not isinstance(data, dict)
+        or data.get("version") != CONFIG_VERSION
+        or not isinstance(data.get("profiles"), dict)
+    ):
+        return empty
+    return {"version": CONFIG_VERSION, "profiles": dict(data["profiles"])}
+
+
+def load_config(config_path: Path, harness: str) -> dict[str, Any] | None:
+    """Load saved advisor profile for a specific harness."""
+    profile = load_config_store(config_path)["profiles"].get(harness)
+    return profile if isinstance(profile, dict) else None
+
+
+def save_config(data: dict[str, Any], config_path: Path, harness: str) -> Path:
+    """Validate and atomically save one harness's advisor profile in the v2 store."""
+    norm_harness = _normalize_harness(harness)
     normalized = validate_config(data)
+    store = load_config_store(config_path)
+    store["profiles"][norm_harness] = normalized
+
     config_path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
         prefix=".config-", suffix=".tmp", dir=str(config_path.parent)
@@ -134,7 +218,7 @@ def save_config(data: dict[str, Any], config_path: Path) -> Path:
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(normalized, fh, indent=2)
+            json.dump(store, fh, indent=2)
             fh.write("\n")
         os.chmod(tmp_path, 0o600)
         os.replace(tmp_path, config_path)
@@ -142,14 +226,6 @@ def save_config(data: dict[str, Any], config_path: Path) -> Path:
         tmp_path.unlink(missing_ok=True)
         raise
     return config_path
-
-
-def _run_text(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
-    try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
-        return res.returncode, res.stdout
-    except (OSError, subprocess.SubprocessError):
-        return 1, ""
 
 
 def list_agy_models(agy_bin: str) -> list[dict[str, str]]:
@@ -200,15 +276,25 @@ def _list_hc_machines(hc_bin: str) -> list[Any]:
     return []
 
 
-def discover_env(config_path: Path) -> dict[str, Any]:
-    """Discover installed advisor CLIs, models, hc machines, and saved config."""
+def discover_env(config_path: Path, harness: str | None = None) -> dict[str, Any]:
+    """Discover caller harness, installed advisor CLIs/models, machines, and profile."""
     hc_bin = find_binary("hc")
     claude_bin = find_binary("claude")
     agy_bin = find_binary("agy")
     oc_bin = find_binary("opencode")
     codex_bin = find_binary("codex")
+
+    current_harness = detect_harness(harness, hc_bin)
+    store = load_config_store(config_path)
+    profile = store["profiles"].get(current_harness)
+    if not isinstance(profile, dict):
+        profile = None
+
     return {
         "config_path": str(config_path),
+        "current_harness": current_harness,
+        "all_harnesses": sorted(store["profiles"].keys()),
+        "saved_config": profile,
         "hc_available": bool(hc_bin),
         "hc_path": hc_bin,
         "hc_terminal_id": os.environ.get("HC_TERMINAL_ID") or None,
@@ -227,7 +313,6 @@ def discover_env(config_path: Path) -> dict[str, Any]:
             },
             "codex": {"installed": bool(codex_bin), "path": codex_bin},
         },
-        "saved_config": load_config(config_path),
     }
 
 
@@ -376,9 +461,9 @@ def _parse_custom_cmd(raw: str | None) -> list[str] | None:
 
 
 def _resolve_advisor_settings(
-    args: argparse.Namespace, config_path: Path
+    args: argparse.Namespace, config_path: Path, harness: str
 ) -> dict[str, Any]:
-    saved = load_config(config_path)
+    saved = load_config(config_path, harness)
     adv = (saved or {}).get("advisor", {})
     agent = args.agent or adv.get("agent")
     model = args.model or adv.get("model")
@@ -388,13 +473,14 @@ def _resolve_advisor_settings(
     max_calls = int((saved or {}).get("max_calls", DEFAULT_MAX_CALLS))
     if not agent:
         raise ValueError(
-            f"advisor agent missing; save config at {config_path} or pass --agent"
+            f"advisor agent missing for harness {harness!r}; save config at {config_path} or pass --agent"
         )
     if agent != "custom" and not model:
         raise ValueError(
-            f"advisor model missing for {agent!r}; save config at {config_path} or pass --model"
+            f"advisor model missing for {agent!r} (harness {harness!r}); save config at {config_path} or pass --model"
         )
     return {
+        "harness": harness,
         "agent": agent,
         "model": model,
         "effort": effort,
@@ -419,7 +505,12 @@ def _run_json_cmd(cmd: list[str], timeout: int = 60) -> tuple[int, dict[str, Any
 
 def cmd_discover(args: argparse.Namespace) -> int:
     cfg = resolve_config_path(args.config)
-    print(json.dumps(discover_env(cfg), indent=2))
+    try:
+        info = discover_env(cfg, harness=args.harness)
+    except ValueError as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 2
+    print(json.dumps(info, indent=2))
     return 0
 
 
@@ -427,12 +518,22 @@ def cmd_save_config(args: argparse.Namespace) -> int:
     cfg = resolve_config_path(args.config)
     raw = sys.stdin.read() if args.json_input == "-" else args.json_input
     try:
+        harness = detect_harness(args.harness, find_binary("hc"))
         data = json.loads(raw)
-        saved_path = save_config(data, cfg)
+        saved_path = save_config(data, cfg, harness=harness)
     except (json.JSONDecodeError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
-    print(json.dumps({"saved": str(saved_path), "config": load_config(saved_path)}, indent=2))
+    print(
+        json.dumps(
+            {
+                "saved": str(saved_path),
+                "harness": harness,
+                "config": load_config(saved_path, harness),
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -444,7 +545,9 @@ def cmd_consult(args: argparse.Namespace) -> int:
     prev_calls = int(state.get("calls", 0))
 
     try:
-        resolved = _resolve_advisor_settings(args, cfg)
+        hc_bin = find_binary("hc")
+        harness = detect_harness(args.harness, hc_bin)
+        resolved = _resolve_advisor_settings(args, cfg, harness)
         agent = resolved["agent"]
         model = resolved["model"]
         effort = resolved["effort"]
@@ -454,9 +557,9 @@ def cmd_consult(args: argparse.Namespace) -> int:
         target = f"{on_machine}/{args.name}" if on_machine else args.name
 
         brief = _read_brief_arg(args)
-        hc_bin = find_binary("hc") or "hc"
+        hc_cmd_bin = hc_bin or "hc"
         agent_bin = None if (args.dry_run or agent == "custom") else find_binary(agent)
-        if not args.dry_run and not find_binary("hc"):
+        if not args.dry_run and not hc_bin:
             raise ValueError("hc binary not found")
         if not args.dry_run and agent != "custom" and not agent_bin:
             raise ValueError(f"advisor binary {agent!r} not found")
@@ -467,11 +570,11 @@ def cmd_consult(args: argparse.Namespace) -> int:
             agent_bin=agent_bin,
             custom_cmd=custom_cmd,
         )
-        labels = {"herdr-advisor.agent": agent}
+        labels = {"herdr-advisor.agent": agent, "herdr-advisor.harness": harness}
         if model:
             labels["herdr-advisor.model"] = model
         hc_cmd = build_hc_run_cmd(
-            hc_bin=hc_bin,
+            hc_bin=hc_cmd_bin,
             name=args.name,
             cwd=args.cwd,
             advisor_argv=advisor_argv,
@@ -501,6 +604,7 @@ def cmd_consult(args: argparse.Namespace) -> int:
     wrapped = wrap_brief(brief, call_num, max_calls, agent)
     out_base: dict[str, Any] = {
         "terminal": target,
+        "harness": harness,
         "agent": agent,
         "model": model,
         "effort": effort,
@@ -515,7 +619,7 @@ def cmd_consult(args: argparse.Namespace) -> int:
         print(json.dumps(out_base, indent=2))
         return 0
 
-    g_code, g_json, _, _ = _run_json_cmd([hc_bin, "get", "--json", target], timeout=10)
+    g_code, g_json, _, _ = _run_json_cmd([hc_cmd_bin, "get", "--json", target], timeout=10)
     reused = g_code == 0 and (g_json or {}).get("state") == "live"
     address = (g_json or {}).get("address") if reused else None
 
@@ -531,11 +635,11 @@ def cmd_consult(args: argparse.Namespace) -> int:
             return 1
         address = (r_json or {}).get("address") or target
         w_code, _, _, w_err = _run_json_cmd(
-            [hc_bin, "wait", "--json", "--timeout", str(args.ready_timeout), address],
+            [hc_cmd_bin, "wait", "--json", "--timeout", str(args.ready_timeout), address],
             timeout=args.ready_timeout + 15,
         )
         if w_code != 0:
-            _, _, scr_out, _ = _run_json_cmd([hc_bin, "read", "--lines", "40", address], timeout=10)
+            _, _, scr_out, _ = _run_json_cmd([hc_cmd_bin, "read", "--lines", "40", address], timeout=10)
             print(
                 json.dumps(
                     {
@@ -550,7 +654,7 @@ def cmd_consult(args: argparse.Namespace) -> int:
             return 1
 
     send_target = address or target
-    send_cmd = [hc_bin, "send", "--json"]
+    send_cmd = [hc_cmd_bin, "send", "--json"]
     if not args.no_wait:
         send_cmd.extend(["--wait", "--timeout", str(args.wait_timeout)])
     send_cmd.extend([send_target, wrapped])
@@ -558,7 +662,7 @@ def cmd_consult(args: argparse.Namespace) -> int:
 
     s_code, s_json, s_out, s_err = _run_json_cmd(send_cmd, timeout=send_timeout)
     if s_code != 0:
-        _, _, scr_out, _ = _run_json_cmd([hc_bin, "read", "--lines", "40", send_target], timeout=10)
+        _, _, scr_out, _ = _run_json_cmd([hc_cmd_bin, "read", "--lines", "40", send_target], timeout=10)
         print(
             json.dumps(
                 {
@@ -581,6 +685,7 @@ def cmd_consult(args: argparse.Namespace) -> int:
 
     resp: dict[str, Any] = {
         "terminal": target,
+        "harness": harness,
         "address": send_target,
         "agent": agent,
         "model": model,
@@ -592,7 +697,7 @@ def cmd_consult(args: argparse.Namespace) -> int:
         "send": s_json,
     }
     if not args.no_wait:
-        _, _, scr_out, _ = _run_json_cmd([hc_bin, "read", "--lines", "120", send_target], timeout=15)
+        _, _, scr_out, _ = _run_json_cmd([hc_cmd_bin, "read", "--lines", "120", send_target], timeout=15)
         resp["screen"] = scr_out
     print(json.dumps(resp, indent=2))
     return 0
@@ -616,12 +721,13 @@ def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser for herdr_advisor."""
     parser = argparse.ArgumentParser(description="Herdr cross-agent advisor helper")
     parser.add_argument("--config", help="Override config.json path")
+    parser.add_argument("--harness", help="Override caller harness profile name (agy|claude|opencode|codex|default)")
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
-    p_disc = sub.add_parser("discover", help="Discover advisor CLIs, models, hc and saved config")
+    p_disc = sub.add_parser("discover", help="Discover caller harness, advisor CLIs, models, hc and preset")
     p_disc.set_defaults(func=cmd_discover)
 
-    p_save = sub.add_parser("save-config", help="Validate and save config.json")
+    p_save = sub.add_parser("save-config", help="Validate and save advisor profile for the active harness")
     p_save.add_argument("json_input", help="JSON string or '-' for stdin")
     p_save.set_defaults(func=cmd_save_config)
 
