@@ -24,14 +24,17 @@ Profiles are stored **per harness** (`agy`, `claude`, `opencode`, `codex`, `defa
 
 - **If `saved_routing` exists for `current_harness`:** ask the user (using your question tool if available, otherwise directly in chat):
   - Keep saved `[<current_harness>]` preset (naming `planner`, `explorer`, `workers`, and whether `herdr-delegate` is active — recommended), or `Change routing`.
-- **If `saved_routing` is null, or user picks Change:** ask the user using live options from `discover` (`current`, `opencode`, `claude`, `agy`, `codex`, or `custom` command + optional `"on": "<machine>"`):
-  1. **Planner:** `current` (this session with tier/effort, recommended) or an external agent/model.
-  2. **Explorers (`explorer`, optional):** read-only research slot for planning (`current` or external; defaults to `workers.cheap` if omitted).
-  3. **Workers (`cheap`, `mid`, `strong`):** which agent/model runs basic, medium, and complex tasks (`current` = native subagents; external = `hc` via `herdr-delegate`).
+- **If `saved_routing` is null, or user picks Change:** **never bundle roles into one combo question** — ask **one slot at a time** (1 question per turn/call), populating concrete choices directly from live `discover` results (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`):
+  1. **Planner** (`current` with tier/effort, or external agent/model).
+  2. **Explorer (read-only research)** (`current` or external; if omitted, defaults to `workers.cheap`).
+  3. **Worker `cheap`** (basic tasks).
+  4. **Worker `mid`** (medium tasks).
+  5. **Worker `strong`** (complex tasks / escalation).
 - Persist the active harness's profile immediately (never write secrets):
   ```sh
   python3 -I <SKILL_DIR>/scripts/herdr_delegate.py save-routing '<json>'
   ```
+  - If the user asked for setup only, report the saved profile (`needs_delegate`/`external_slots`) and **stop**.
   - If `needs_delegate` is `false` (all slots are `"current"`), everything stays native; slots listed in `external_slots` run via `hc` while `"current"` slots remain native.
   Schema (one profile per harness):
   ```json

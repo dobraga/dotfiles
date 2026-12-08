@@ -22,14 +22,15 @@ python3 -I <SKILL_DIR>/scripts/herdr_advisor.py discover
 `<SKILL_DIR>` is this file's directory. Profiles are stored **per harness** (`opencode`, `agy`, `claude`, `codex`, `default`) in `~/.config/herdr-advisor/config.json` (`version: 2`), so e.g. `opencode` can keep `claude/opus`, `agy` can keep `claude/opus`, and `claude` can keep `agy/gemini-4-neon-high`. Pass `--harness <name>` only to override auto-detection.
 
 - **If `saved_config` exists for `current_harness`:** ask the user (using your question tool if available, otherwise directly in chat): keep the saved `[<current_harness>]` preset (named explicitly, e.g. `Keep saved [opencode] (claude/opus high, max 3 calls, auto)` — recommended) or change it.
-- **If `saved_config` is null, or user chooses Change:** ask the user using live options from `discover` (`claude`, `agy.models`, `opencode.models`, `codex`, `hc_machines`, or `custom` command):
-  1. **Advisor:** e.g. `claude` (`opus` / `sonnet`, effort `high`/`medium`), `agy` (`gemini-4-neon-high` / `claude-opus-5-5-high` from `agy.models`), `codex`, `opencode`, or `custom`, plus optional `"on": "<machine>"`.
-  2. **Call cap:** max consultations per task (default `3`, range `1–10`).
-  3. **Mode:** `auto` (consult on the 3 triggers below) or `manual` (only when the user asks).
+- **If `saved_config` is null, or user chooses Change:** **ask one by one** (1 question per turn/call, never bundled into a combo), using live options from `discover`:
+  1. **Advisor agent & model** (concrete live options: `claude/opus (high)`, `agy/gemini-4-neon-high`, `claude/sonnet (high)`, `opencode/<model>`, `codex`, or `custom` + optional `"on": "<machine>"`).
+  2. **Call cap (`max_calls`)** (`3 (Recommended)`, `2`, `5`; range `1–10`).
+  3. **Mode** (`auto — architecture, stuck 2x, pre-finish (Recommended)` vs `manual — only when asked`).
 - Save the preset for `current_harness`:
   ```sh
   python3 -I <SKILL_DIR>/scripts/herdr_advisor.py save-config '<json>'
   ```
+  If the user asked for setup only, report the saved profile and **stop**.
   Schema (one profile per harness):
   ```json
   {
