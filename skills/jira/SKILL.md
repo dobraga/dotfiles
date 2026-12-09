@@ -50,9 +50,20 @@ Rules:
 - Bulk targets (`--jql`, `--filter`) first run as a `search` with the same JQL; show the matched keys and count before the write.
 - `--yes` skips acli's own confirmation. Only add it after the user's OK, and never together with `--jql`/`--filter` without having shown the match list.
 - `delete`, `archive` and project/board/sprint deletion are destructive: confirm each key explicitly.
-- Long text: write to a temp `.md` file and use `--description-file` / `--body-file` (offer `/revu` for editing). Plain text only unless the user supplies ADF.
+- Long text: write to a temp file and use `--description-file` / `--body-file` (offer `/revu` for editing). Those files are **not** Markdown: plain text puts each paragraph on one line and shows `- ` and `|` literally. For anything with headings, bullets or a table, build ADF (see "Structured descriptions") and pass the `.json` file.
 - `transition --status` takes the status name as defined in the project's workflow; on failure, view the item and report its current status instead of guessing.
 
 ## Report back
 
 Give the key, summary, status and assignee for reads; the key, URL and what changed for writes. If something could not be verified, say so.
+
+## Structured descriptions (cards with sections, lists, tables)
+
+Build an ADF document in Python and write it to a `.json` file; `create --from-json` and `edit --description-file` both accept it. Node shapes: `{"type":"doc","version":1,"content":[...]}` with `heading` (`attrs.level` 3), `paragraph`, `bulletList` > `listItem` > `paragraph`, and `table` (`attrs` `isNumberColumnEnabled` false, `layout` default) > `tableRow` > `tableHeader`/`tableCell` > `paragraph`. Text nodes are `{"type":"text","text":"..."}` (bold: `marks` `[{"type":"strong"}]`); never put `\n` in a text node, it collapses. Keep a card short: Context, Done, Results (table), Open items, Acceptance. Check the stored shape after writing: `view KEY --fields description --json`.
+
+## Creating cards: pitfalls (acli 1.3.40)
+
+- `Work type is required` with a valid `--type` means the project has a required custom field, not a bad type. Find it by viewing a recent card with `--fields '*all' --json`, then copy the sibling's value (ML: `customfield_11122`, `platform` or `data`; pick the one cards of the same kind use). Pass it through `create --from-json` as `"additionalAttributes": {"customfield_11122": {"value": "data"}}`; the flag form of `create` has no way to set it.
+- In `--from-json`, `"assignee": "@me"` is not resolved (error "cannot be assigned"); use the user's email.
+- `--from-json` keys: `projectKey`, `type`, `summary`, `assignee`, `description` (ADF), `labels`, `additionalAttributes`. `acli jira workitem create --generate-json` prints the template.
+- Unassigned by default; ask whether to assign, and to whom, before creating.
