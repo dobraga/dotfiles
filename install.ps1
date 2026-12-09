@@ -129,7 +129,7 @@ function Install-Packages {
     'eza-community.eza'       = 'eza'       # exa is unmaintained
     'Clement.bottom'          = 'btm'       # ytop is unmaintained
     'Schniz.fnm'              = 'fnm'       # nvm replacement
-    'Oven-sh.Bun'             = 'bun'       # revu + claude-mem worker + herdr-tasks
+    'Oven-sh.Bun'             = 'bun'       # claude-mem worker + herdr-tasks
     'OpenJS.NodeJS.LTS'       = 'node'      # global node for herdr-chat (fnm still switches per project)
   }
   foreach ($id in $packages.Keys) {
@@ -366,7 +366,6 @@ function Set-Dotfiles {
   function Convert-HookCommand([string]$c) {
     $c = $c -replace '~/\.claude/hooks/(\S+\.py)', "$py `"$homeP/.claude/hooks/`$1`""
     $c = $c -replace '~/\.claude/hooks/(\S+\.sh)', "$sh `"$homeP/.claude/hooks/`$1`""
-    $c = $c -replace '\$HOME/\.local/bin/revu', "$sh `"$repoP/tools/revu/bin/revu`""
     $c -replace '\bpython3 -c\b', "$py -c"
   }
 
@@ -398,18 +397,6 @@ function Set-Dotfiles {
   Set-Content $settingsPath ($merged | ConvertTo-Json -Depth 32) -Encoding utf8
   Set-Content $generatedMark "settings.json is generated from $repoP/.claude/settings.json by install.ps1. Edit the repo file and re-run." -Encoding utf8
   Write-Info 'Generated ~/.claude/settings.json (Windows hook commands)'
-
-  # revu: hooks call "$HOME/.local/bin/revu" from Git Bash, so drop a bash shim there.
-  Set-ManagedFile (Join-Path $LocalBin 'revu') "#!/usr/bin/env bash`n# $Marker`nexec `"$repoP/tools/revu/bin/revu`" `"`$@`"`n"
-
-  if (Test-Cmd claude) {
-    Write-Info 'Registering revu MCP server...'
-    if ((Test-Cmd bun) -and $bashExe -and (Test-Path $bashExe)) {
-      claude mcp remove -s user revu 2>$null | Out-Null
-      claude mcp add -s user revu -- $bashExe "$repoP/tools/revu/bin/revu" mcp 2>$null | Out-Null
-    }
-    $global:LASTEXITCODE = 0
-  }
 
   # ------------------------------------------------------------------------------------------------
   # 6. Antigravity (~/.gemini): share skills/rules. Its bash hooks/settings merge stay Linux-only.

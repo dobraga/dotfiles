@@ -50,7 +50,7 @@ Rules:
 - Bulk targets (`--jql`, `--filter`) first run as a `search` with the same JQL; show the matched keys and count before the write.
 - `--yes` skips acli's own confirmation. Only add it after the user's OK, and never together with `--jql`/`--filter` without having shown the match list.
 - `delete`, `archive` and project/board/sprint deletion are destructive: confirm each key explicitly.
-- Long text: write to a temp file and use `--description-file` / `--body-file` (offer `/revu` for editing). Those files are **not** Markdown: plain text puts each paragraph on one line and shows `- ` and `|` literally. For anything with headings, bullets or a table, build ADF (see "Structured descriptions") and pass the `.json` file.
+- Long text: write to a temp file (let the user edit it before sending) and use `--description-file` / `--body-file`. Those files are **not** Markdown: plain text puts each paragraph on one line and shows `- ` and `|` literally. For anything with headings, bullets or a table, build ADF (see "Structured descriptions") and pass the `.json` file.
 - `transition --status` takes the status name as defined in the project's workflow; on failure, view the item and report its current status instead of guessing.
 
 ## Report back

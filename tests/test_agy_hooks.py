@@ -410,10 +410,10 @@ class TestAgyHooks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             dst = Path(tmpdir) / "hooks.json"
             orca = {"Stop": [{"type": "command", "command": "/bin/orca"}]}
-            revu = {"PreToolUse": [{"matcher": "exit_plan_mode", "hooks": []}]}
+            external = {"PreToolUse": [{"matcher": "exit_plan_mode", "hooks": []}]}
             initial = {
                 "orca-status": orca,
-                "revu-plan-gate": revu,
+                "external-gate": external,
                 "desktop-notify": {"enabled": False, "Stop": []},
             }
             dst.write_text(json.dumps(initial), encoding="utf-8")
@@ -425,7 +425,7 @@ class TestAgyHooks(unittest.TestCase):
                 set(on_disk.keys()),
                 {
                     "orca-status",
-                    "revu-plan-gate",
+                    "external-gate",
                     "rtk-rewrite",
                     "session-baseline",
                     "code-quality",
@@ -434,7 +434,7 @@ class TestAgyHooks(unittest.TestCase):
                 },
             )
             self.assertEqual(on_disk["orca-status"], orca)
-            self.assertEqual(on_disk["revu-plan-gate"], revu)
+            self.assertEqual(on_disk["external-gate"], external)
             self.assertIs(on_disk["desktop-notify"]["enabled"], False)
             self.assertEqual(
                 on_disk["rtk-rewrite"]["PreToolUse"][0]["hooks"][0]["command"],

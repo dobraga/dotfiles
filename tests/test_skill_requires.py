@@ -25,7 +25,7 @@ class Requires(unittest.TestCase):
 
     def test_missing_require_reported_mcp_ignored(self):
         self.skill("a")
-        self.skill("b", "requires: [a, ghost, mcp:revu]\n")
+        self.skill("b", "requires: [a, ghost, mcp:studio]\n")
         found = sr.issues(self.sdir)
         self.assertEqual([(i["skill"], i["detail"]) for i in found],
                          [("b", "requires unknown skill ghost")])

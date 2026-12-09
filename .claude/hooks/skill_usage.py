@@ -36,7 +36,7 @@ from pathlib import Path
 
 UTC = timezone.utc
 
-DEFAULT_PINS = ["skill-evolve", "plan-tasks", "revu", "browser-use"]
+DEFAULT_PINS = ["skill-evolve", "plan-tasks", "browser-use"]
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 

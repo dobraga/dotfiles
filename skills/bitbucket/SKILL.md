@@ -57,7 +57,7 @@ Without `--yes` a write command only prints a PREVIEW (method, URL, body) and se
 2. Wait for an explicit OK.
 3. Rerun the same command with `--yes`, then report what was sent and the returned link.
 
-Long bodies (PR descriptions): write to a temp `.md` file, pass `--body-file`, and offer `/revu` for editing. `--yes` calls are in the `ask` list of `settings.json`, so the harness prompts on every send.
+Long bodies (PR descriptions): write to a temp `.md` file, pass `--body-file`, and let the user edit it before sending. `--yes` calls are in the `ask` list of `settings.json`, so the harness prompts on every send.
 
 ## Report back
 

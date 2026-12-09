@@ -151,18 +151,6 @@
         ]
       }
     ],
-    "PermissionRequest": [
-      {
-        "matcher": "ExitPlanMode",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.local/bin/revu hook claude",
-            "timeout": 86400
-          }
-        ]
-      }
-    ],
     "SubagentStart": [
       {
         "hooks": [

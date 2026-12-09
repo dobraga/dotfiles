@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check skill `requires:` frontmatter (stdlib only).
 
-`requires: [other-skill, mcp:revu]` in a SKILL.md frontmatter; `mcp:` entries are
+`requires: [other-skill, mcp:studio]` in a SKILL.md frontmatter; `mcp:` entries are
 not checked. Prints one line per missing skill, exit 1 when any is missing.
 Env: SKILLS_DIR (same convention as skill_usage.py).
 """

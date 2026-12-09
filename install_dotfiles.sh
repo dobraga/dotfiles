@@ -127,29 +127,10 @@ PY
   echo "  - Merged Antigravity CLI defaults -> ${AGY_CLI_SETTINGS}"
 fi
 
-# Antigravity lifecycle hooks (merge tracked hooks without clobbering orca-status / revu-plan-gate)
+# Antigravity lifecycle hooks (merge tracked hooks without clobbering tool-managed keys)
 if [ -f "${GEMINI_DIR}/hooks.json" ] && [ -f "${GEMINI_DIR}/merge_hooks.py" ] && command -v python3 &>/dev/null; then
   python3 "${GEMINI_DIR}/merge_hooks.py" "${GEMINI_DIR}/hooks.json" "${GEMINI_HOME}/config/hooks.json" "${HOME}"
   echo "  - Merged Antigravity hooks -> ${GEMINI_HOME}/config/hooks.json"
-fi
-
-# Revu (local browser review CLI + Claude/AGY hooks + MCP)
-if [ -f "${DOTFILES_DIR}/tools/revu/bin/revu" ]; then
-  chmod +x "${DOTFILES_DIR}/tools/revu/bin/revu"
-  link_path "${DOTFILES_DIR}/tools/revu/bin/revu" "${HOME}/.local/bin/revu"
-  BUN_BIN="${HOME}/.bun/bin/bun"
-  [ ! -x "${BUN_BIN}" ] && BUN_BIN="$(command -v bun || true)"
-  if [ -n "${BUN_BIN}" ] && [ -x "${BUN_BIN}" ]; then
-    "${BUN_BIN}" run "${DOTFILES_DIR}/tools/revu/scripts/merge-configs.ts" --revu-bin "${HOME}/.local/bin/revu" || true
-  else
-    echo "  [!] bun missing: run install_packages.sh first" >&2
-  fi
-  if command -v claude &>/dev/null; then
-    claude mcp add -s user revu -- "${HOME}/.local/bin/revu" mcp 2>/dev/null || true
-  else
-    echo "  [!] claude missing: run install_packages.sh first" >&2
-  fi
-  echo "  - Configured revu CLI, hooks, and MCP server"
 fi
 
 # Shell, Git, Starship, and Kitty terminal configs

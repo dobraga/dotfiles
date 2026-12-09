@@ -23,7 +23,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.sdir = Path(self.tmp.name)
-        for n in ("alpha", "beta", "gamma", "revu"):
+        for n in ("alpha", "beta", "gamma", "browser-use"):
             (self.sdir / n).mkdir()
             (self.sdir / n / "SKILL.md").write_text("x")
         (self.sdir / ".hidden").mkdir()
@@ -378,7 +378,7 @@ class LifecycleTests(Base):
         return {r["name"]: r["state"] for r in su.classify(self.sdir)}
 
     def test_skips_dot_dirs_synced_and_no_skill_md(self):
-        self.assertEqual(su.installed(self.sdir), ["alpha", "beta", "gamma", "revu"])
+        self.assertEqual(su.installed(self.sdir), ["alpha", "beta", "browser-use", "gamma"])
 
     def test_never_used_grace_and_first_seen(self):
         s = self.states()
@@ -413,17 +413,17 @@ class LifecycleTests(Base):
             self.assertEqual(self.states()["alpha"], "archive")
 
     def test_pins_file_and_defaults(self):
-        self.write_usage({"revu": {"uses": 0, "first_seen": ago(99)}})
-        self.assertEqual(self.states()["revu"], "pinned")  # default list
+        self.write_usage({"browser-use": {"uses": 0, "first_seen": ago(99)}})
+        self.assertEqual(self.states()["browser-use"], "pinned")  # default list
         (self.sdir / ".pinned").write_text("# c\nalpha\n")
         self.write_usage(
             {
                 "alpha": {"uses": 0, "first_seen": ago(99)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
         s = self.states()
-        self.assertEqual((s["alpha"], s["revu"]), ("pinned", "archive"))
+        self.assertEqual((s["alpha"], s["browser-use"]), ("pinned", "archive"))
 
     def test_repo_pinned_file(self):
         pinned = (SCRIPT.parents[2] / "skills" / ".pinned").read_text().split()
@@ -439,7 +439,7 @@ class PruneTests(Base):
                 "alpha": {"uses": 1, "last_used": ago(40), "first_seen": ago(90)},
                 "beta": {"uses": 1, "last_used": ago(40), "first_seen": ago(90)},
                 "gamma": {"uses": 1, "last_used": ago(1), "first_seen": ago(90)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
 
@@ -449,7 +449,7 @@ class PruneTests(Base):
         self.assertIn("alpha", out)
         self.assertIn("beta", out)
         self.assertNotIn("gamma", out)
-        self.assertNotIn("revu", out)
+        self.assertNotIn("browser-use", out)
         self.assertTrue((self.sdir / "alpha" / "SKILL.md").exists())
         self.assertFalse((self.sdir / ".trash").exists())
 
@@ -469,14 +469,14 @@ class PruneTests(Base):
         self.assertFalse((self.sdir / "alpha").exists())
         self.assertFalse((self.sdir / "beta").exists())
         self.assertTrue((self.sdir / "gamma").exists())
-        self.assertTrue((self.sdir / "revu").exists())
+        self.assertTrue((self.sdir / "browser-use").exists())
 
     def test_apply_refuses_pinned_and_unknown_but_moves_active(self):
-        _, out = self.run_cmd("prune", "--apply", "revu", "gamma", "ghost")
+        _, out = self.run_cmd("prune", "--apply", "browser-use", "gamma", "ghost")
         self.assertEqual(out.count("skip"), 2)
-        self.assertIn("skip revu: pinned (unpin first)", out)
+        self.assertIn("skip browser-use: pinned (unpin first)", out)
         self.assertIn("skip ghost: not installed", out)
-        self.assertTrue((self.sdir / "revu").exists())
+        self.assertTrue((self.sdir / "browser-use").exists())
         self.assertFalse((self.sdir / "gamma").exists())  # explicit: active is fine
         self.assertTrue(list((self.sdir / ".trash").glob("*/gamma/SKILL.md")))
 
@@ -499,7 +499,7 @@ class ReportJsonTests(Base):
             {
                 "alpha": {"uses": 3, "last_used": ago(20), "first_seen": ago(50)},
                 "beta": {"uses": 1, "last_used": ago(40), "first_seen": ago(50)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
         rc, d = self.run_json("report")
@@ -511,7 +511,7 @@ class ReportJsonTests(Base):
         self.assertRegex(d["generated_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         by = {s["name"]: s for s in d["skills"]}
         self.assertEqual(
-            [by[n]["state"] for n in ("alpha", "beta", "gamma", "revu")],
+            [by[n]["state"] for n in ("alpha", "beta", "gamma", "browser-use")],
             ["stale", "archive", "active", "pinned"],
         )
         self.assertEqual(
@@ -617,7 +617,7 @@ class PruneJsonTests(Base):
                 "alpha": {"uses": 1, "last_used": ago(40), "first_seen": ago(90)},
                 "beta": {"uses": 1, "last_used": ago(20), "first_seen": ago(90)},
                 "gamma": {"uses": 1, "last_used": ago(1), "first_seen": ago(90)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
 
@@ -635,7 +635,7 @@ class PruneJsonTests(Base):
         self.assertTrue(
             (self.sdir / ".trash" / d["moved"][0]["id"] / "SKILL.md").exists()
         )
-        for n in ("beta", "gamma", "revu"):
+        for n in ("beta", "gamma", "browser-use"):
             self.assertTrue((self.sdir / n).exists())
 
     def test_apply_named_moves_active_and_stale(self):
@@ -656,11 +656,11 @@ class PruneJsonTests(Base):
         self.assertTrue(ev["at"])
 
     def test_apply_pinned_refused(self):
-        _, d = self.run_json("prune", "--apply", "revu")
+        _, d = self.run_json("prune", "--apply", "browser-use")
         self.assertEqual(d["moved"], [])
-        self.assertEqual(d["skipped"][0]["name"], "revu")
+        self.assertEqual(d["skipped"][0]["name"], "browser-use")
         self.assertIn("unpin", d["skipped"][0]["why"])
-        self.assertTrue((self.sdir / "revu").exists())
+        self.assertTrue((self.sdir / "browser-use").exists())
         self.assertEqual(self.log(), [])  # nothing moved, nothing logged
 
     def test_apply_scheduled_refused(self):
@@ -690,7 +690,7 @@ class PruneJsonTests(Base):
             {
                 "alpha": {"uses": 1, "last_used": ago(40), "first_seen": ago(90)},
                 "beta": {"uses": 1, "last_used": ago(40), "first_seen": ago(90)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
         self.write_tasks(
@@ -702,7 +702,7 @@ class PruneJsonTests(Base):
         )
         _, d = self.run_json("prune", "--apply")
         self.assertEqual([m["name"] for m in d["moved"]], ["alpha"])
-        self.assertEqual(d["candidates"], ["alpha"])  # beta scheduled, revu pinned
+        self.assertEqual(d["candidates"], ["alpha"])  # beta scheduled, browser-use pinned
 
     def test_same_second_rearchive_gets_distinct_id(self):
         frozen = datetime(2030, 1, 1, tzinfo=UTC)
@@ -726,7 +726,7 @@ class AutoPruneTests(Base):
                 "alpha": {"uses": 1, "last_used": ago(40), "first_seen": ago(90)},
                 "beta": {"uses": 1, "last_used": ago(20), "first_seen": ago(90)},
                 "gamma": {"uses": 1, "last_used": ago(1), "first_seen": ago(90)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
         p = mock.patch.object(su, "doctor_fail_count", return_value=2)
@@ -751,7 +751,7 @@ class AutoPruneTests(Base):
         self.assertEqual([m["name"] for m in d["moved"]], ["alpha"])
         self.assertFalse((self.sdir / "alpha").exists())
         self.assertTrue((self.sdir / "beta").exists())  # stale is not archived
-        self.assertTrue((self.sdir / "revu").exists())  # pinned
+        self.assertTrue((self.sdir / "browser-use").exists())  # pinned
         ev = self.log()
         self.assertEqual([e["event"] for e in ev], ["config", "check", "archive"])
         self.assertIs(ev[-1]["auto"], True)
@@ -974,13 +974,13 @@ class RestoreTests(Base):
 class PinTests(Base):
     def test_pin_appends_and_preserves_comments(self):
         (self.sdir / ".pinned").write_text(
-            "# header\nrevu  # keep: reviews\n\n# tail\n"
+            "# header\nbrowser-use  # keep: reviews\n\n# tail\n"
         )
         rc, out = self.run_cmd("pin", "alpha")
         self.assertEqual((rc, out), (0, "pinned alpha\n"))
         self.assertEqual(
             (self.sdir / ".pinned").read_text(),
-            "# header\nrevu  # keep: reviews\n\n# tail\nalpha\n",
+            "# header\nbrowser-use  # keep: reviews\n\n# tail\nalpha\n",
         )
         self.assertIn("alpha", su.pins(self.sdir))
 
@@ -1020,9 +1020,9 @@ class PinTests(Base):
         self.assertEqual(su.pins(self.sdir), {*su.DEFAULT_PINS, "alpha"})
 
     def test_unpin_default_pin_without_file(self):
-        self.run_cmd("unpin", "revu")
+        self.run_cmd("unpin", "browser-use")
         self.assertTrue((self.sdir / ".pinned").read_text().startswith("#"))
-        self.assertEqual(su.pins(self.sdir), set(su.DEFAULT_PINS) - {"revu"})
+        self.assertEqual(su.pins(self.sdir), set(su.DEFAULT_PINS) - {"browser-use"})
 
     def test_empty_file_has_no_defaults(self):
         (self.sdir / ".pinned").write_text("")
@@ -1030,9 +1030,9 @@ class PinTests(Base):
         self.assertEqual(su.pins(self.sdir), {"alpha"})
 
     def test_no_trailing_newline_input(self):
-        (self.sdir / ".pinned").write_text("revu")
+        (self.sdir / ".pinned").write_text("browser-use")
         self.run_cmd("pin", "alpha")
-        self.assertEqual((self.sdir / ".pinned").read_text(), "revu\nalpha\n")
+        self.assertEqual((self.sdir / ".pinned").read_text(), "browser-use\nalpha\n")
 
     def test_pin_then_prune_refuses_then_unpin_allows(self):
         self.write_usage(
@@ -1168,12 +1168,12 @@ class ScheduledTests(Base):
         self.write_usage(
             {
                 "alpha": {"uses": 0, "first_seen": ago(99)},
-                "revu": {"uses": 0, "first_seen": ago(99)},
+                "browser-use": {"uses": 0, "first_seen": ago(99)},
             }
         )
-        self.write_tasks({"prompt": "/alpha /revu", "schedule": self.sched()})
+        self.write_tasks({"prompt": "/alpha /browser-use", "schedule": self.sched()})
         s = self.states()
-        self.assertEqual((s["alpha"], s["revu"]), ("scheduled", "pinned"))
+        self.assertEqual((s["alpha"], s["browser-use"]), ("scheduled", "pinned"))
         _, d = self.run_json("prune")
         self.assertEqual(d["candidates"], [])
 
