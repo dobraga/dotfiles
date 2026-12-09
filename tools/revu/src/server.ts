@@ -1,4 +1,5 @@
-import { existsSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, realpathSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import {
   addComment,
@@ -25,6 +26,14 @@ import type {
 
 const UI_DIR = join(import.meta.dir, "ui");
 const mermaidCache = new Map<string, string>();
+// mmdr has no --theme flag; dark mode goes through a themeVariables config file.
+const MERMAID_DARK_CONFIG = join(tmpdir(), "revu-mmdr-dark.json");
+writeFileSync(
+  MERMAID_DARK_CONFIG,
+  JSON.stringify({
+    themeVariables: { background: "#0d1117", primaryColor: "#161b22", primaryTextColor: "#e6edf3", lineColor: "#8b949e", primaryBorderColor: "#30363d" },
+  }),
+);
 
 const STATIC_MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -246,7 +255,9 @@ export function startReviewServer(opts: ReviewServerOptions): ReviewServerHandle
         if (!svg) {
           const bin = Bun.which("mmdr") ?? join(process.env.HOME ?? "", ".cargo/bin/mmdr");
           if (!existsSync(bin)) return Response.json({ error: "mmdr not found: cargo install mermaid-rs-renderer" }, { status: 501 });
-          const proc = Bun.spawn([bin, "-i", "-", "-e", "svg", "-t", body.dark ? "dark" : "default"], {
+          const args = [bin, "-i", "-", "-e", "svg"];
+          if (body.dark) args.push("-c", MERMAID_DARK_CONFIG);
+          const proc = Bun.spawn(args, {
             stdin: new Blob([code]),
             stdout: "pipe",
             stderr: "pipe",
