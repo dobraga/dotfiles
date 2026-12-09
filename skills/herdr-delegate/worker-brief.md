@@ -35,7 +35,7 @@ When done or blocked, also notify your parent terminal:
 
 ## Read-Only Explorer Brief (for planning research)
 
-Use this format with `herdr_delegate.py launch --role explorer --read-only` to research code cheaply before writing a plan:
+Use this format with `plan_tasks.py launch --role explorer --read-only` (or `herdr_delegate.py launch --agent <agent> --model <model> --read-only`) to research code cheaply before writing a plan:
 
 ```markdown
 You are a read-only explorer (`<name>`). Answer only the narrow question below.

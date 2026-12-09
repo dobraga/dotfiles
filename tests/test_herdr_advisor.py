@@ -96,6 +96,7 @@ def test_list_agy_models_and_discover_env_per_harness(
         "codex": None,
     }
     monkeypatch.setattr(ha, "find_binary", lambda name: bins.get(name))
+    monkeypatch.setattr(ha.hd, "find_binary", lambda name: bins.get(name))
     monkeypatch.setenv("HC_TERMINAL_ID", "t58")
 
     def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -106,16 +107,56 @@ def test_list_agy_models_and_discover_env_per_harness(
                 stdout="Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\n",
                 stderr="",
             )
-        if cmd == ["/Users/test/.opencode/bin/opencode", "models"]:
+        if cmd == ["/usr/local/bin/agy", "--help"]:
             return subprocess.CompletedProcess(
-                cmd, 0, stdout="opencode-go/deepseek-v4.1-flash\n", stderr=""
+                cmd, 0, stdout="  --effort   Reasoning effort (none|low|medium|high|xhigh|max)\n", stderr=""
+            )
+        if cmd == ["/usr/local/bin/claude", "--help"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout="  --effort <level> (low, medium, high, xhigh, max)\n", stderr=""
+            )
+        if cmd == ["/Users/test/.opencode/bin/opencode", "api", "model.list"]:
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                stdout=json.dumps(
+                    {
+                        "data": [
+                            {
+                                "providerID": "opencode-go",
+                                "id": "deepseek-v4.1-flash",
+                                "variants": [{"id": "low"}, {"id": "high"}, {"id": "max"}],
+                            }
+                        ]
+                    }
+                ),
+                stderr="",
+            )
+        if cmd == ["/usr/local/bin/hc", "templates", "--json"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=json.dumps({"templates": []}), stderr=""
             )
         if cmd == ["/usr/local/bin/hc", "machine", "ls", "--json"]:
             return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
         raise AssertionError(f"unexpected cmd: {cmd}")
 
+    # Fast-path when saved_config exists: zero model subprocesses called
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError(f"should not run subprocess in fast-path: {a}")),
+    )
+    fast = ha.discover_env(cfg, harness="claude")
+    assert fast["models_probed"] is False
+    assert fast["agents"]["agy"]["models"] == []
+    assert fast["agents"]["codex"]["supports_effort"] is True
+    assert fast["agents"]["opencode"]["supports_effort"] is True
+    assert fast["agents"]["opencode"]["model_efforts"] == {}
+    assert fast["agents"]["claude"]["efforts"] == ["low", "medium", "high", "xhigh", "max"]
+
     monkeypatch.setattr(subprocess, "run", fake_run)
-    env = ha.discover_env(cfg, harness="claude")
+    env = ha.discover_env(cfg, harness="claude", include_models=True)
+    assert env["models_probed"] is True
     assert env["current_harness"] == "claude"
     assert env["all_harnesses"] == ["claude", "opencode"]
     assert env["saved_config"]["advisor"]["model"] == "gemini-4-neon-high"
@@ -123,6 +164,11 @@ def test_list_agy_models_and_discover_env_per_harness(
         {"id": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)"},
         {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High)"},
     ]
+    assert env["agents"]["agy"]["efforts"] == ["none", "low", "medium", "high", "xhigh", "max"]
+    assert env["agents"]["opencode"]["efforts"] == ["low", "high", "max"]
+    assert env["agents"]["opencode"]["model_efforts"] == {
+        "opencode-go/deepseek-v4.1-flash": ["low", "high", "max"]
+    }
 
 
 def test_build_advisor_argv_read_only_flags() -> None:
@@ -131,14 +177,26 @@ def test_build_advisor_argv_read_only_flags() -> None:
     assert cl[6] == "Read,Grep,Glob"
     assert cl[7] == "--append-system-prompt"
 
-    ag = ha.build_advisor_argv("agy", "gemini-4-neon-high", agent_bin="/bin/agy")
-    assert ag == ["/bin/agy", "--model", "gemini-4-neon-high", "--mode", "plan"]
+    ag = ha.build_advisor_argv("agy", "gemini-4-neon-high", effort="high", agent_bin="/bin/agy")
+    assert ag == ["/bin/agy", "--model", "gemini-4-neon-high", "--effort", "high", "--mode", "accept-edits"]
 
-    oc = ha.build_advisor_argv("opencode", "opencode-go/glm-5.3-flash", agent_bin="/bin/opencode")
-    assert oc == ["/bin/opencode", "mini", "-m", "opencode-go/glm-5.3-flash", "--agent", "plan"]
+    oc = ha.build_advisor_argv("opencode", "opencode-go/glm-5.3-flash", effort="max", agent_bin="/bin/opencode")
+    assert oc == ["/bin/opencode", "mini", "-m", "opencode-go/glm-5.3-flash#max"]
 
-    cdx = ha.build_advisor_argv("codex", "gpt-5", agent_bin="/bin/codex")
-    assert cdx == ["/bin/codex", "--no-daemon", "--model", "gpt-5", "--sandbox", "read-only"]
+    oc_pre = ha.build_advisor_argv("opencode", "opencode-go/glm-5.3-flash#high", effort="low", agent_bin="/bin/opencode")
+    assert oc_pre == ["/bin/opencode", "mini", "-m", "opencode-go/glm-5.3-flash#high"]
+
+    cdx = ha.build_advisor_argv("codex", "gpt-5", effort="high", agent_bin="/bin/codex")
+    assert cdx == [
+        "/bin/codex",
+        "--no-daemon",
+        "--model",
+        "gpt-5",
+        "-c",
+        "model_reasoning_effort=high",
+        "--sandbox",
+        "read-only",
+    ]
 
     cust = ha.build_advisor_argv("custom", custom_cmd=["my-advisor", "--ro"])
     assert cust == ["my-advisor", "--ro"]
@@ -279,3 +337,53 @@ def test_close_cleans_up_hc_and_state(tmp_path: Path, monkeypatch: pytest.Monkey
     assert rc == 0
     assert calls == [["/usr/local/bin/hc", "kill", "adv-x"], ["/usr/local/bin/hc", "rm", "adv-x"]]
     assert not st.exists()
+
+
+def test_advisor_rejects_unsupported_effort_on_save_and_consult(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.json"
+
+    bad_cl = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT_PATH),
+            "--config",
+            str(cfg),
+            "--harness",
+            "opencode",
+            "save-config",
+            json.dumps({"advisor": {"agent": "claude", "model": "opus", "effort": "none"}}),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_cl.returncode == 2
+    assert "not supported by claude" in json.loads(bad_cl.stderr)["error"]
+
+    bad_oc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT_PATH),
+            "--config",
+            str(cfg),
+            "--harness",
+            "claude",
+            "consult",
+            "--dry-run",
+            "--agent",
+            "opencode",
+            "--model",
+            "opencode-go/deepseek-v4.1-flash",
+            "--effort",
+            "xhigh",
+            "--brief",
+            "Question: test?",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_oc.returncode == 2
+    assert "supported: low, high, max" in json.loads(bad_oc.stderr)["error"]

@@ -13,18 +13,23 @@ description: >-
 Loaded once, this text stays in context: do not invoke plan-tasks again to review, run or close a plan.
 
 ## 1. Configure routing (per harness) & write the plan
-Run `python3 -I <SKILL_DIR>/../herdr-delegate/scripts/herdr_delegate.py discover` first (`<SKILL_DIR>` = this file's directory).
+Run both `discover` commands first (`<SKILL_DIR>` = this file's directory; `discover` is fast-path by default and returns `models_probed: false` when presets exist, while `setup.md` passes `--with-models`):
+```sh
+python3 -I <SKILL_DIR>/scripts/plan_tasks.py discover
+python3 -I <SKILL_DIR>/../plan-review/scripts/plan_review.py discover
+```
 
-- **If `saved_routing` exists for `current_harness` (and the user did not ask to redo setup):** ask 1 question — keep the saved `[<current_harness>]` preset (naming `planner`, `explorer`, `workers` and `needs_delegate`, recommended) or `Change routing`.
-- **If `saved_routing` is null, user picks `Change routing`, or asks to run/redo setup:** read `<SKILL_DIR>/setup.md` and follow it.
+- **If BOTH `saved_routing` (`plan-tasks`) and `saved_config` (`plan-review`) exist for `current_harness` (and the user did not ask to redo setup):** ask 1 question — keep the saved `[<current_harness>]` presets (naming `plan-tasks` `planner`/`explorer`/`workers` + `plan-review` `comprehension`/`implementation_readiness`/`zoom_out`/`apply` and `needs_delegate`, recommended) or `Change routing`.
+- **If `saved_routing` is null, user picks `Change routing`, or asks to run/redo setup:** read `<SKILL_DIR>/setup.md` (which also runs `<SKILL_DIR>/../plan-review/setup.md`) and follow both together.
+- **If only `plan-review`'s `saved_config` is null:** confirm/keep `saved_routing` and run `<SKILL_DIR>/../plan-review/setup.md` so both configs are saved before continuing.
 
 `needs_delegate` and `external_slots` from `discover`/`save-routing` decide automatically whether `herdr-delegate` runs: `false` = 100% native subagents; `true` = slots in `external_slots` run via `herdr-delegate` (`hc`), while `"current"` slots run natively.
 
-Start the planner: if `planner.agent == "current"`, launch it on `planner.model` and `planner.effort` as a native subagent (`general-purpose` in Claude Code, `invoke_subagent` in AGY) with `Read <SKILL_DIR>/agents/planner.md and follow it exactly.` plus `Request: <request>` (and `Explorer routing: <explorer slot + SKILL_DIR>` if `explorer` is external, plus the active profile's `workers` models); if `planner.agent != "current"`, launch it via `herdr_delegate.py launch --role planner`. It writes `docs/tasks/plan-<slug>.md`, returns its path plus `explorers: <n>, follow-ups: <n>, consult: <0|1|2|failed>`, and must not ask for approval. On a `questions:` reply instead, run those calls and answer with SendMessage.
+Start the planner: if `planner.agent == "current"`, launch it on `planner.model` and `planner.effort` as a native subagent (`general-purpose` in Claude Code, `invoke_subagent` in AGY) with `Read <SKILL_DIR>/agents/planner.md and follow it exactly.` plus `Request: <request>` (and `Explorer routing: <explorer slot + SKILL_DIR>` if `explorer` is external, plus the active profile's `workers` models); if `planner.agent != "current"`, launch it via `plan_tasks.py launch --role planner`. It writes `docs/tasks/plan-<slug>.md`, returns its path plus `explorers: <n>, follow-ups: <n>, consult: <0|1|2|failed>`, and must not ask for approval. On a `questions:` reply instead, run those calls and answer with SendMessage.
 
 `agents/planner.md` holds the roles the planner starts and the plan format (its `## Plan rules`); read that section before you edit a plan or spec yourself. Also read it when handling a `questions:` reply (the Roles table gives each role's tier, effort and prompt file).
 
-All role and tier models (`planner`, `explorer`, `workers.<cheap|mid|strong|xstrong>`) come from the active harness's profile in `~/.config/plan-tasks/routing.json` (returned by `herdr_delegate.py discover`). Pass each slot's concrete `model` and `effort` directly.
+All role and tier models (`planner`, `explorer`, `workers.<cheap|mid|strong|xstrong>`) come from the active harness's profile in `~/.config/plan-tasks/routing.json` (returned by `plan_tasks.py discover`). Pass each slot's concrete `model` and `effort` directly.
 
 ## 2. Review the plan (goldfish)
 After the planner returns and before the gate, the orchestrating session runs `/plan-review <plan path>` (plan-review reads the spec too) when owns lists 2+ production files (anything outside `docs/` and `README*`; skill, agent and rule `.md` files count), the plan touches concurrency or a public API (CLI, hook input or output, a skill's name or trigger, a config schema, a function another module imports), or it has any `[UNVERIFIED]` or `[ACK]` tag. Otherwise skip it and write `plan-review skipped: routine` in the plan report; run it anyway if the user asks. plan-review applies its own fixes and prints one report path; put it in the plan report. If its reviewers were all `not run`, report `plan-review not run`, never a pass.
@@ -35,7 +40,7 @@ The orchestrating session (not the planner) reports the plan once: its absolute 
 ## 4. Execute
 Before the first group, run `python3 -I <SKILL_DIR>/verify_plan.py --baseline <plan path>` (records HEAD and `git status` in the spec). Run groups in `depends on` order, dispatching every task in a group concurrently according to `workers[row.model]` in the active harness's profile (default `{"agent": "current"}`):
 - **`agent == "current"`:** start a native subagent passing `workers[row.model].model` and `workers[row.model].effort` (from the active profile in `routing.json`, or higher on escalation).
-- **`agent != "current"`:** follow `<SKILL_DIR>/../herdr-delegate/SKILL.md` (`herdr_delegate.py launch --name <slug>-<id> --cwd <repo> --tier <row.model> --task-id <id>` with only that task's slice of the spec; wait via `hc wait --children all`; allow 1 `hc send` follow-up on check failure before escalating; clean up accepted workers with `hc kill && hc rm`).
+- **`agent != "current"`:** follow `<SKILL_DIR>/../herdr-delegate/SKILL.md` — slice the task deterministically (`plan_tasks.py slice-task <plan> <id> --out /tmp/herdr-delegate/<slug>-<id>.prompt.md`), launch (`plan_tasks.py launch --name <slug>-<id> --cwd <repo> --tier <row.model> --task-id <id> --prompt-file /tmp/herdr-delegate/<slug>-<id>.prompt.md --reply-file /tmp/herdr-delegate/<slug>-<id>.md`), wait via `hc wait --children all`, and collect/clean up with `herdr_delegate.py collect <slug>-<id>...` (allow 1 `hc send` follow-up on check failure before escalating).
 Each worker reads in the spec (legacy: the plan) only its row, its check lines, Task detail, Tests and Target text plus the Context lines they cite (locate them with `rg -n '^#'`, never read the whole spec); it runs its checks last and returns their output. Never run a multi-group plan inline.
 
 - **Escalate** a task only when its check fails, and log it in `docs/tasks/lessons.md`: raise effort when the worker skipped a step (a file, a test, the check); raise the tier when it had the context and still got it wrong. `xstrong` only after `strong` at `xhigh` fell short.

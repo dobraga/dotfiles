@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Herdr cross-agent delegation helper CLI.
+"""Pure shared Herdr cross-agent delegation engine.
 
-Discovers installed agents/models/machines, manages v2 per-harness routing
-profiles, builds and runs interactive `hc` worker or read-only explorer
-launches, and parses `plan-tasks` Task Tables.
+Provides harness/binary discovery, live model/effort capability probing and
+validation, generic atomic v2 profile persistence, interactive `hc` worker
+launches, reactive terminal collection, and orphan terminal cleanup.
 """
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import re
@@ -19,11 +20,21 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CONFIG_PATH = Path.home() / ".config" / "plan-tasks" / "routing.json"
 CONFIG_VERSION = 2
 VALID_AGENTS = ("current", "opencode", "claude", "agy", "codex", "custom")
-VALID_TIERS = ("cheap", "mid", "strong", "xstrong")
-VALID_EFFORTS = ("low", "medium", "high", "xhigh")
+VALID_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+EFFORT_REQUIRED_AGENTS = frozenset({"current", "claude", "codex"})
+EFFORT_SUPPORT: dict[str, bool | str] = {
+    "claude": True,
+    "codex": True,
+    "agy": True,
+    "opencode": True,
+}
+DEFAULT_AGENT_EFFORTS: dict[str, tuple[str, ...]] = {
+    "claude": ("low", "medium", "high", "xhigh", "max"),
+    "agy": ("none", "low", "medium", "high", "xhigh", "max"),
+    "codex": ("low", "medium", "high", "xhigh"),
+}
 VALID_ROLES = ("worker", "explorer", "planner")
 HARNESS_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 HC_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -33,22 +44,6 @@ FALLBACK_BIN_DIRS = (
     Path("/opt/homebrew/bin"),
     Path("/usr/local/bin"),
 )
-VERIFY_BLOCK_RE = re.compile(r"^```verify\n(.*?)^```", re.MULTILINE | re.DOTALL)
-CHECK_LINE_RE = re.compile(r"^(V\d+):\s*(.+)$")
-SPEC_H1_RE = re.compile(r"^# Spec\b", re.MULTILINE)
-TABLE_HEADER_RE = re.compile(r"^\|\s*task\s*\|", re.IGNORECASE)
-TASK_ID_RE = re.compile(r"^(T\d+)\b")
-V_ID_RE = re.compile(r"\bV(\d+)(?:-V(\d+))?\b")
-
-
-def resolve_config_path(cli_config: str | None = None) -> Path:
-    """Resolve routing config path from CLI flag, env var, or default."""
-    if cli_config:
-        return Path(cli_config).expanduser()
-    env_cfg = os.environ.get("PLAN_TASKS_ROUTING")
-    if env_cfg:
-        return Path(env_cfg).expanduser()
-    return DEFAULT_CONFIG_PATH
 
 
 def find_binary(name: str) -> str | None:
@@ -69,6 +64,21 @@ def _run_text(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
         return res.returncode, res.stdout
     except (OSError, subprocess.SubprocessError):
         return 1, ""
+
+
+def _run_json_cmd(
+    cmd: list[str], timeout: int = 60
+) -> tuple[int, dict[str, Any] | None, str, str]:
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    parsed: dict[str, Any] | None = None
+    if res.stdout.strip():
+        try:
+            obj = json.loads(res.stdout)
+            if isinstance(obj, dict):
+                parsed = obj
+        except json.JSONDecodeError:
+            parsed = None
+    return res.returncode, parsed, res.stdout, res.stderr
 
 
 def _normalize_harness(name: str) -> str:
@@ -119,13 +129,71 @@ def detect_harness(cli_harness: str | None = None, hc_bin: str | None = None) ->
             try:
                 info = json.loads(out)
                 if isinstance(info, dict):
-                    app = (info.get("status") or {}).get("app") or (info.get("foreground") or {}).get("name")
+                    app = (info.get("status") or {}).get("app") or (
+                        info.get("foreground") or {}
+                    ).get("name")
                     mapped = _harness_from_app(app)
                     if mapped:
                         return mapped
             except json.JSONDecodeError:
                 pass
     return "default"
+
+
+def load_v2_store(config_path: Path, version: int = CONFIG_VERSION) -> dict[str, Any]:
+    """Load a v2 per-harness JSON config store, ignoring missing or non-v2 files."""
+    empty = {"version": version, "profiles": {}}
+    if not config_path.is_file():
+        return empty
+    try:
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return empty
+    if (
+        not isinstance(data, dict)
+        or data.get("version") != version
+        or not isinstance(data.get("profiles"), dict)
+    ):
+        return empty
+    return {"version": version, "profiles": dict(data["profiles"])}
+
+
+def load_v2_profile(
+    config_path: Path, harness: str, version: int = CONFIG_VERSION
+) -> dict[str, Any] | None:
+    """Load the saved profile for a specific harness from a v2 store."""
+    profile = load_v2_store(config_path, version=version)["profiles"].get(harness)
+    return profile if isinstance(profile, dict) else None
+
+
+def save_v2_profile(
+    config_path: Path,
+    harness: str,
+    normalized_profile: dict[str, Any],
+    *,
+    tmp_prefix: str = ".config-",
+    version: int = CONFIG_VERSION,
+) -> Path:
+    """Atomically save a validated harness profile into a v2 config store (mode 0600)."""
+    norm_harness = _normalize_harness(harness)
+    store = load_v2_store(config_path, version=version)
+    store["profiles"][norm_harness] = normalized_profile
+
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=tmp_prefix, suffix=".tmp", dir=str(config_path.parent)
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(store, fh, indent=2)
+            fh.write("\n")
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, config_path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return config_path
 
 
 def _validate_slot(slot: Any, label: str) -> dict[str, Any]:
@@ -149,7 +217,7 @@ def _validate_slot(slot: Any, label: str) -> dict[str, Any]:
         if effort not in VALID_EFFORTS:
             raise ValueError(f"{label}.effort must be one of {VALID_EFFORTS}, got {effort!r}")
         out["effort"] = effort
-    if agent != "custom" and "effort" not in out:
+    if agent in EFFORT_REQUIRED_AGENTS and "effort" not in out:
         raise ValueError(f"{label}.effort is required when agent is {agent!r}")
 
     cmd = slot.get("cmd")
@@ -169,91 +237,37 @@ def _validate_slot(slot: Any, label: str) -> dict[str, Any]:
     return out
 
 
-def validate_profile(profile: Any) -> dict[str, Any]:
-    """Validate and normalize a single harness routing profile."""
-    if not isinstance(profile, dict):
-        raise ValueError("routing profile must be a JSON object")
-    planner = _validate_slot(profile.get("planner"), "planner")
-    raw_workers = profile.get("workers")
-    if not isinstance(raw_workers, dict) or not raw_workers:
-        raise ValueError("workers must be a non-empty object keyed by tier")
-    workers: dict[str, dict[str, Any]] = {}
-    for tier, slot in raw_workers.items():
-        if tier not in VALID_TIERS:
-            raise ValueError(f"workers tier must be one of {VALID_TIERS}, got {tier!r}")
-        workers[tier] = _validate_slot(slot, f"workers.{tier}")
-    out: dict[str, Any] = {"planner": planner, "workers": workers}
-    if profile.get("explorer") is not None:
-        out["explorer"] = _validate_slot(profile["explorer"], "explorer")
+def effort_is_applied(
+    agent: str, effort: str | None, model: str | None = None
+) -> bool:
+    """Return True when the CLI actually applies an explicit effort/variant flag."""
+    if agent == "opencode":
+        return bool(effort) or bool(model and "#" in model)
+    if agent in ("claude", "codex", "agy"):
+        return bool(effort)
+    return False
+
+
+def _parse_efforts_from_help(text: str) -> list[str]:
+    m = re.search(r"--effort\b[^\n]*(?:\n[^\n]*){0,2}\(([^)\n]+)\)", text)
+    if not m:
+        return []
+    tokens = [tok.strip().lower() for tok in re.split(r"[|,\s]+", m.group(1)) if tok.strip()]
+    out: list[str] = []
+    for tok in tokens:
+        if tok in VALID_EFFORTS and tok not in out:
+            out.append(tok)
     return out
 
 
-def load_routing_store(config_path: Path) -> dict[str, Any]:
-    """Load v2 routing store, returning an empty store when missing or invalid."""
-    empty = {"version": CONFIG_VERSION, "profiles": {}}
-    if not config_path.is_file():
-        return empty
-    try:
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return empty
-    if (
-        not isinstance(data, dict)
-        or data.get("version") != CONFIG_VERSION
-        or not isinstance(data.get("profiles"), dict)
-    ):
-        return empty
-    return {"version": CONFIG_VERSION, "profiles": dict(data["profiles"])}
-
-
-def load_routing(config_path: Path, harness: str) -> dict[str, Any] | None:
-    """Load the saved routing profile for a specific harness."""
-    profile = load_routing_store(config_path)["profiles"].get(harness)
-    return profile if isinstance(profile, dict) else None
-
-
-def save_routing(profile: dict[str, Any], config_path: Path, harness: str) -> Path:
-    """Validate and atomically save one harness's routing profile in the v2 store."""
-    norm_harness = _normalize_harness(harness)
-    normalized = validate_profile(profile)
-    store = load_routing_store(config_path)
-    store["profiles"][norm_harness] = normalized
-
-    config_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=".routing-", suffix=".tmp", dir=str(config_path.parent)
-    )
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(store, fh, indent=2)
-            fh.write("\n")
-        os.chmod(tmp_path, 0o600)
-        os.replace(tmp_path, config_path)
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
-    return config_path
-
-
-def analyze_delegation(profile: dict[str, Any] | None) -> tuple[bool, list[str]]:
-    """Determine whether a profile needs herdr-delegate and which slots are external."""
-    if not profile:
-        return False, []
-    external: list[str] = []
-    planner = profile.get("planner")
-    if isinstance(planner, dict) and planner.get("agent") != "current":
-        external.append("planner")
-    explorer = profile.get("explorer")
-    if isinstance(explorer, dict) and explorer.get("agent") != "current":
-        external.append("explorer")
-    workers = profile.get("workers") or {}
-    if isinstance(workers, dict):
-        for tier in sorted(workers.keys()):
-            slot = workers[tier]
-            if isinstance(slot, dict) and slot.get("agent") != "current":
-                external.append(f"workers.{tier}")
-    return bool(external), external
+def _probe_cli_efforts(agent: str, bin_path: str | None) -> list[str]:
+    if bin_path:
+        code, out = _run_text([bin_path, "--help"], timeout=10)
+        if code == 0 and out:
+            parsed = _parse_efforts_from_help(out)
+            if parsed:
+                return parsed
+    return list(DEFAULT_AGENT_EFFORTS.get(agent, ()))
 
 
 def _list_opencode_models(opencode_bin: str) -> list[str]:
@@ -266,6 +280,155 @@ def _list_opencode_models(opencode_bin: str) -> list[str]:
         if token and "/" in token:
             models.append(token)
     return models
+
+
+def _list_opencode_models_and_efforts(
+    opencode_bin: str,
+) -> tuple[list[str], dict[str, list[str]]]:
+    code, out = _run_text([opencode_bin, "api", "model.list"], timeout=10)
+    if code == 0 and out.strip():
+        try:
+            parsed = json.loads(out)
+            items = parsed.get("data", []) if isinstance(parsed, dict) else parsed
+            if isinstance(items, list):
+                model_efforts: dict[str, list[str]] = {}
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    pid = item.get("providerID")
+                    mid = item.get("id")
+                    if not pid or not mid:
+                        continue
+                    full_id = f"{pid}/{mid}"
+                    variants = [
+                        str(v["id"]).strip()
+                        for v in (item.get("variants") or [])
+                        if isinstance(v, dict) and v.get("id")
+                    ]
+                    model_efforts[full_id] = variants
+                if model_efforts:
+                    ordered = sorted(model_efforts.keys())
+                    return ordered, {k: model_efforts[k] for k in ordered}
+        except json.JSONDecodeError:
+            pass
+    return _list_opencode_models(opencode_bin), {}
+
+
+def _canonical_opencode_efforts(model_efforts: dict[str, list[str]]) -> list[str]:
+    seen = {e for vals in model_efforts.values() for e in vals}
+    ordered = [e for e in VALID_EFFORTS if e in seen]
+    extra = sorted(e for e in seen if e not in VALID_EFFORTS)
+    return ordered + extra
+
+
+def probe_agent_efforts(
+    agents: set[str],
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Probe live CLI effort/variant capabilities only for the requested agents."""
+    targets = {a for a in agents if a in ("claude", "agy", "codex", "opencode")}
+    agent_efforts: dict[str, list[str]] = {}
+    oc_model_efforts: dict[str, list[str]] = {}
+    if not targets:
+        return agent_efforts, oc_model_efforts
+
+    def _probe_one(name: str) -> tuple[str, Any]:
+        if name == "opencode":
+            oc_bin = find_binary("opencode")
+            if not oc_bin:
+                return name, {}
+            _, me = _list_opencode_models_and_efforts(oc_bin)
+            return name, me
+        return name, _probe_cli_efforts(name, find_binary(name))
+
+    if len(targets) == 1:
+        name, val = _probe_one(next(iter(targets)))
+        if name == "opencode":
+            oc_model_efforts = val
+        else:
+            agent_efforts[name] = val
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
+            futs = [pool.submit(_probe_one, name) for name in sorted(targets)]
+            for fut in futs:
+                name, val = fut.result()
+                if name == "opencode":
+                    oc_model_efforts = val
+                else:
+                    agent_efforts[name] = val
+    return agent_efforts, oc_model_efforts
+
+
+def validate_slot_effort(
+    slot: dict[str, Any],
+    label: str,
+    *,
+    harness: str,
+    agent_efforts: dict[str, list[str]],
+    opencode_model_efforts: dict[str, list[str]],
+) -> None:
+    """Validate that a slot's effort/variant is supported by its target agent/model."""
+    raw_agent = slot.get("agent")
+    target_agent = harness if raw_agent == "current" else raw_agent
+    if target_agent == "custom" or target_agent not in ("claude", "agy", "codex", "opencode"):
+        return
+
+    if target_agent == "opencode":
+        model = str(slot.get("model") or "")
+        if "#" in model:
+            base_model, inline_var = model.split("#", 1)
+        else:
+            base_model, inline_var = model, None
+        eff = inline_var or slot.get("effort")
+        if eff and base_model in opencode_model_efforts:
+            allowed = opencode_model_efforts[base_model]
+            if not allowed:
+                raise ValueError(
+                    f"{label}: opencode model {base_model!r} does not support effort variants (got {eff!r})"
+                )
+            if eff not in allowed:
+                raise ValueError(
+                    f"{label}: effort {eff!r} is not supported by opencode model {base_model!r} "
+                    f"(supported: {', '.join(allowed)})"
+                )
+        return
+
+    eff = slot.get("effort")
+    allowed = agent_efforts.get(target_agent) or list(DEFAULT_AGENT_EFFORTS.get(target_agent, ()))
+    if eff and allowed and eff not in allowed:
+        raise ValueError(
+            f"{label}: effort {eff!r} is not supported by {target_agent} "
+            f"(supported: {', '.join(allowed)})"
+        )
+
+
+def validate_slots_capabilities(
+    named_slots: list[tuple[str, dict[str, Any]]],
+    *,
+    harness: str,
+    agent_efforts: dict[str, list[str]] | None = None,
+    opencode_model_efforts: dict[str, list[str]] | None = None,
+) -> None:
+    """Probe required agent capabilities and validate all named slots."""
+    if agent_efforts is None or opencode_model_efforts is None:
+        needed = {
+            (harness if slot.get("agent") == "current" else str(slot.get("agent") or ""))
+            for _lbl, slot in named_slots
+            if isinstance(slot, dict)
+        }
+        probed_agents, probed_oc = probe_agent_efforts(needed)
+        if agent_efforts is None:
+            agent_efforts = probed_agents
+        if opencode_model_efforts is None:
+            opencode_model_efforts = probed_oc
+    for label, slot in named_slots:
+        if isinstance(slot, dict):
+            validate_slot_effort(
+                slot,
+                label,
+                harness=harness,
+                agent_efforts=agent_efforts,
+                opencode_model_efforts=opencode_model_efforts,
+            )
 
 
 def _list_agy_models(agy_bin: str) -> list[dict[str, str]]:
@@ -316,8 +479,10 @@ def _list_hc_machines(hc_bin: str) -> list[Any]:
     return []
 
 
-def discover_env(config_path: Path, harness: str | None = None) -> dict[str, Any]:
-    """Discover caller harness, installed CLIs/models, hc state, and harness profile."""
+def discover_capabilities(
+    harness: str | None = None, *, include_models: bool = True
+) -> dict[str, Any]:
+    """Discover caller harness, installed CLIs, hc state, and live model/effort lists."""
     hc_bin = find_binary("hc")
     oc_bin = find_binary("opencode")
     claude_bin = find_binary("claude")
@@ -325,39 +490,91 @@ def discover_env(config_path: Path, harness: str | None = None) -> dict[str, Any
     codex_bin = find_binary("codex")
 
     current_harness = detect_harness(harness, hc_bin)
-    store = load_routing_store(config_path)
-    profile = store["profiles"].get(current_harness)
-    if not isinstance(profile, dict):
-        profile = None
-    needs_delegate, external_slots = analyze_delegation(profile)
+    oc_models: list[str] = []
+    oc_model_efforts: dict[str, list[str]] = {}
+    oc_efforts: list[str] = []
+    agy_models: list[dict[str, str]] = []
+    claude_efforts = list(DEFAULT_AGENT_EFFORTS["claude"])
+    agy_efforts = list(DEFAULT_AGENT_EFFORTS["agy"])
+    codex_efforts = list(DEFAULT_AGENT_EFFORTS["codex"])
+    hc_templates: list[str] = []
+    hc_machines: list[Any] = []
+
+    if include_models:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+            f_oc = pool.submit(_list_opencode_models_and_efforts, oc_bin) if oc_bin else None
+            f_agy = pool.submit(_list_agy_models, agy_bin) if agy_bin else None
+            f_cl_e = pool.submit(_probe_cli_efforts, "claude", claude_bin) if claude_bin else None
+            f_ag_e = pool.submit(_probe_cli_efforts, "agy", agy_bin) if agy_bin else None
+            f_cx_e = pool.submit(_probe_cli_efforts, "codex", codex_bin) if codex_bin else None
+            f_tpl = pool.submit(_list_hc_templates, hc_bin) if hc_bin else None
+            f_mch = pool.submit(_list_hc_machines, hc_bin) if hc_bin else None
+            if f_oc:
+                oc_models, oc_model_efforts = f_oc.result()
+                oc_efforts = _canonical_opencode_efforts(oc_model_efforts)
+            agy_models = f_agy.result() if f_agy else []
+            if f_cl_e:
+                claude_efforts = f_cl_e.result()
+            if f_ag_e:
+                agy_efforts = f_ag_e.result()
+            if f_cx_e:
+                codex_efforts = f_cx_e.result()
+            hc_templates = f_tpl.result() if f_tpl else []
+            hc_machines = f_mch.result() if f_mch else []
 
     return {
-        "config_path": str(config_path),
         "current_harness": current_harness,
-        "all_harnesses": sorted(store["profiles"].keys()),
-        "saved_routing": profile,
-        "needs_delegate": needs_delegate,
-        "external_slots": external_slots,
+        "models_probed": bool(include_models),
         "hc_available": bool(hc_bin),
         "hc_path": hc_bin,
         "hc_terminal_id": os.environ.get("HC_TERMINAL_ID") or None,
-        "hc_templates": _list_hc_templates(hc_bin) if hc_bin else [],
-        "hc_machines": _list_hc_machines(hc_bin) if hc_bin else [],
+        "hc_templates": hc_templates,
+        "hc_machines": hc_machines,
         "agents": {
             "opencode": {
                 "installed": bool(oc_bin),
                 "path": oc_bin,
-                "models": _list_opencode_models(oc_bin) if oc_bin else [],
+                "supports_effort": EFFORT_SUPPORT["opencode"],
+                "efforts": oc_efforts,
+                "models": oc_models,
+                "model_efforts": oc_model_efforts,
             },
-            "claude": {"installed": bool(claude_bin), "path": claude_bin},
+            "claude": {
+                "installed": bool(claude_bin),
+                "path": claude_bin,
+                "supports_effort": EFFORT_SUPPORT["claude"],
+                "efforts": claude_efforts,
+            },
             "agy": {
                 "installed": bool(agy_bin),
                 "path": agy_bin,
-                "models": _list_agy_models(agy_bin) if agy_bin else [],
+                "supports_effort": EFFORT_SUPPORT["agy"],
+                "efforts": agy_efforts,
+                "models": agy_models,
             },
-            "codex": {"installed": bool(codex_bin), "path": codex_bin},
+            "codex": {
+                "installed": bool(codex_bin),
+                "path": codex_bin,
+                "supports_effort": EFFORT_SUPPORT["codex"],
+                "efforts": codex_efforts,
+            },
         },
     }
+
+
+def _sanitize_hc_name(prefix: str, suffix: str = "") -> str:
+    clean_suf = re.sub(r"[^a-z0-9_-]+", "-", suffix.lower()).strip("-_")
+    clean_pre = re.sub(r"[^a-z0-9_-]+", "-", prefix.lower()).strip("-_")
+    clean_pre = re.sub(r"^[^a-z0-9]+", "", clean_pre) or "task"
+    if clean_suf:
+        max_pre = max(1, 32 - len(clean_suf) - 1)
+        candidate = f"{clean_pre[:max_pre].rstrip('-_') or 't'}-{clean_suf}"
+    else:
+        candidate = clean_pre[:32]
+    candidate = candidate[:32].rstrip("-_") or "task"
+    if not HC_NAME_RE.match(candidate):
+        raise ValueError(f"cannot build valid hc terminal name from {prefix!r} / {suffix!r}")
+    return candidate
 
 
 def build_agent_argv(
@@ -383,10 +600,13 @@ def build_agent_argv(
 
     if agent == "opencode":
         argv = [bin_path, "mini"]
-        if model:
-            argv.extend(["-m", model])
-        if read_only:
-            argv.extend(["--agent", "plan"])
+        model_arg = (
+            f"{model}#{effort}" if (model and effort and "#" not in model) else model
+        )
+        if model_arg:
+            argv.extend(["-m", model_arg])
+        # Omit `--agent plan` on read_only: OpenCode's plan agent blocks writing reply files
+        # and confuses `hc send` completion signals; read-only is enforced via prompt instead.
         if prompt:
             argv.extend(["-p", prompt])
         return argv, has_prompt
@@ -407,6 +627,8 @@ def build_agent_argv(
         argv = [bin_path, "--no-daemon"]
         if model:
             argv.extend(["--model", model])
+        if effort:
+            argv.extend(["-c", f"model_reasoning_effort={effort}"])
         if read_only:
             argv.extend(["--sandbox", "read-only"])
         if prompt:
@@ -417,7 +639,11 @@ def build_agent_argv(
     argv = [bin_path]
     if model:
         argv.extend(["--model", model])
-    argv.extend(["--mode", "plan" if read_only else "accept-edits"])
+    if effort:
+        argv.extend(["--effort", effort])
+    # Always use accept-edits: `--mode plan` blocks writing reply_file on delegated runs;
+    # read-only is enforced via prompt instead.
+    argv.extend(["--mode", "accept-edits"])
     if prompt:
         argv.extend(["-i", prompt])
     return argv, has_prompt
@@ -449,112 +675,187 @@ def build_hc_run_cmd(
     return cmd
 
 
-def _strip_cell(val: str) -> str:
-    return val.strip().strip("`")
+def _extract_status(info: dict[str, Any] | None) -> str | None:
+    if not isinstance(info, dict):
+        return None
+    raw = info.get("status")
+    if isinstance(raw, dict):
+        return raw.get("state") or raw.get("status")
+    return raw if isinstance(raw, str) else None
 
 
-def _split_list(val: str) -> list[str]:
-    text = val.strip()
-    if not text or text in ("-", "—", "none", "None"):
-        return []
-    return [_strip_cell(p) for p in text.split(",") if _strip_cell(p)]
+def _reply_candidates(
+    reply_dir: Path,
+    base_name: str,
+    *,
+    fallback_dir: Path = Path("/tmp/herdr-delegate"),
+) -> list[Path]:
+    """Return candidate reply paths, adding /tmp/herdr-delegate only for the default directory."""
+    candidates = [reply_dir / f"{base_name}.md"]
+    default_dir = Path(tempfile.gettempdir()) / "herdr-delegate"
+    if reply_dir == default_dir and fallback_dir != reply_dir:
+        candidates.append(fallback_dir / f"{base_name}.md")
+    return candidates
 
 
-def _expand_checks(val: str) -> list[str]:
-    out: list[str] = []
-    for m in V_ID_RE.finditer(val):
-        start = int(m.group(1))
-        end = int(m.group(2)) if m.group(2) else start
-        for n in range(start, end + 1):
-            vid = f"V{n}"
-            if vid not in out:
-                out.append(vid)
-    return out
+def collect_terminals(
+    terminals: list[str],
+    *,
+    reply_dir: Path,
+    lines: int = 200,
+    keep: bool = False,
+    hc_bin: str | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Collect replies/status from delegated hc terminals and clean up finished ones."""
+    hc = hc_bin or find_binary("hc")
+    if not hc:
+        raise ValueError("hc binary not found")
 
+    results: list[dict[str, Any]] = []
+    blocked: list[str] = []
+    cleaned: list[str] = []
 
-def _group_key(val: str) -> int | str:
-    cleaned = _strip_cell(val)
-    return int(cleaned) if cleaned.isdigit() else cleaned
+    for term in terminals:
+        g_code, g_json, _, g_err = _run_json_cmd([hc, "get", "--json", term], timeout=10)
+        info = g_json if g_code == 0 and isinstance(g_json, dict) else {}
+        state = info.get("state")
+        status = _extract_status(info)
+        address = info.get("address") or term
+        base_name = term.split("/", 1)[-1]
 
-
-def parse_plan(plan_path: Path) -> dict[str, Any]:
-    """Extract checks, Task Table rows, parallel groups, and verify task from a plan."""
-    if not plan_path.is_file():
-        raise FileNotFoundError(f"plan file not found: {plan_path}")
-
-    legacy_spec = plan_path.with_suffix(".spec.md")
-    source_path = legacy_spec if legacy_spec.is_file() else plan_path
-    text = source_path.read_text(encoding="utf-8")
-
-    if source_path == plan_path:
-        m_spec = SPEC_H1_RE.search(text)
-        if m_spec:
-            text = text[m_spec.start() :]
-
-    checks: dict[str, str] = {}
-    m_verify = VERIFY_BLOCK_RE.search(text)
-    if m_verify:
-        for line in m_verify.group(1).splitlines():
-            m_chk = CHECK_LINE_RE.match(line.strip())
-            if m_chk:
-                checks[m_chk.group(1)] = m_chk.group(2).strip()
-
-    lines = text.splitlines()
-    table_start = next(
-        (idx for idx, ln in enumerate(lines) if TABLE_HEADER_RE.match(ln)), None
-    )
-    rows: list[dict[str, Any]] = []
-    if table_start is not None:
-        for ln in lines[table_start + 1 :]:
-            stripped = ln.strip()
-            if not stripped.startswith("|"):
-                break
-            cells = [c.strip() for c in stripped.strip("|").split("|")]
-            if not cells or all(set(c) <= set("-: ") for c in cells):
-                continue
-            if len(cells) < 7:
-                continue
-            task_text = _strip_cell(cells[0])
-            effort = _strip_cell(cells[1]).lower()
-            tier = _strip_cell(cells[2]).lower()
-            owns = _split_list(cells[3])
-            depends_on = _split_list(cells[4])
-            group = _group_key(cells[5])
-            row_checks = _expand_checks(cells[6])
-            m_id = TASK_ID_RE.match(task_text)
-            task_id = m_id.group(1) if m_id else f"T{len(rows) + 1}"
-            is_verify = "verify_plan.py" in cells[6] or task_text.lower().startswith(
-                f"{task_id.lower()} verify and close"
-            )
-            rows.append(
+        if status == "blocked":
+            _, _, scr_out, _ = _run_json_cmd([hc, "read", "--lines", "40", address], timeout=10)
+            blocked.append(term)
+            results.append(
                 {
-                    "id": task_id,
-                    "task": task_text,
-                    "effort": effort,
-                    "tier": tier,
-                    "owns": owns,
-                    "depends_on": depends_on,
-                    "group": group,
-                    "checks": row_checks,
-                    "is_verify": is_verify,
+                    "terminal": term,
+                    "address": address,
+                    "state": state,
+                    "status": "blocked",
+                    "blocked": True,
+                    "source": "hc_read",
+                    "reply": scr_out,
+                    "cleaned": False,
                 }
             )
-
-    groups_by_key: dict[int | str, list[dict[str, Any]]] = {}
-    verify_task: dict[str, Any] | None = None
-    for row in rows:
-        if row["is_verify"]:
-            verify_task = row
             continue
-        groups_by_key.setdefault(row["group"], []).append(row)
 
-    groups = [{"group": g, "tasks": t} for g, t in groups_by_key.items()]
+        reply_text = ""
+        source = "none"
+        reply_file_str: str | None = None
+        for reply_path in _reply_candidates(reply_dir, base_name):
+            if reply_path.is_file():
+                content = reply_path.read_text(encoding="utf-8")
+                if content.strip():
+                    reply_text = content
+                    source = "reply_file"
+                    reply_file_str = str(reply_path)
+                    break
+
+        if source == "none" and g_code == 0:
+            r_code, _, r_out, _ = _run_json_cmd(
+                [hc, "read", "--lines", str(lines), address], timeout=15
+            )
+            if r_code == 0:
+                reply_text = r_out
+                source = "hc_read"
+
+        was_cleaned = False
+        if not keep and g_code == 0 and status != "working":
+            if state == "live":
+                _run_json_cmd([hc, "kill", address], timeout=15)
+            rm_code, _, _, _ = _run_json_cmd([hc, "rm", address], timeout=15)
+            if rm_code == 0:
+                was_cleaned = True
+                cleaned.append(term)
+
+        entry: dict[str, Any] = {
+            "terminal": term,
+            "address": address,
+            "state": state,
+            "status": status,
+            "blocked": False,
+            "source": source,
+            "reply": reply_text,
+            "cleaned": was_cleaned,
+        }
+        if reply_file_str:
+            entry["reply_file"] = reply_file_str
+        if g_code != 0 and g_err.strip():
+            entry["error"] = g_err.strip()
+        results.append(entry)
+
+    exit_code = 3 if blocked else 0
+    return exit_code, {"results": results, "blocked": blocked, "cleaned": cleaned}
+
+
+def cleanup_terminals(
+    *,
+    prefix: str | None = None,
+    labels: list[str] | None = None,
+    include_live: bool = False,
+    dry_run: bool = False,
+    hc_bin: str | None = None,
+) -> dict[str, Any]:
+    """Sweep finished (or live with --include-live) delegated hc terminals by prefix/labels."""
+    if not prefix and not labels:
+        raise ValueError("pass --prefix and/or at least one --label K=V")
+    hc = hc_bin or find_binary("hc")
+    if not hc:
+        raise ValueError("hc binary not found")
+
+    cmd = [hc, "ls", "--all", "--json"]
+    for lbl in labels or []:
+        cmd.extend(["--label", lbl])
+    code, parsed, stdout, stderr = _run_json_cmd(cmd, timeout=10)
+    if code != 0:
+        raise RuntimeError(f"hc ls failed: {stderr.strip() or stdout.strip()}")
+
+    items: list[dict[str, Any]] = []
+    if isinstance(parsed, dict) and isinstance(parsed.get("terminals"), list):
+        items = [t for t in parsed["terminals"] if isinstance(t, dict)]
+    elif stdout.strip():
+        try:
+            raw = json.loads(stdout)
+            if isinstance(raw, list):
+                items = [t for t in raw if isinstance(t, dict)]
+        except json.JSONDecodeError:
+            items = []
+
+    self_id = os.environ.get("HC_TERMINAL_ID") or ""
+    matched: list[str] = []
+    removed: list[str] = []
+    skipped_live: list[str] = []
+
+    for item in items:
+        addr = str(item.get("address") or "")
+        name = str(item.get("name") or "")
+        state = item.get("state")
+        if self_id and addr == self_id:
+            continue
+        if prefix and not name.startswith(prefix):
+            continue
+        target = name or addr
+        if not target:
+            continue
+        matched.append(target)
+        if dry_run:
+            continue
+        if state == "live" and not include_live:
+            skipped_live.append(target)
+            continue
+        rm_target = addr or target
+        if state == "live":
+            _run_json_cmd([hc, "kill", rm_target], timeout=15)
+        rm_code, _, _, _ = _run_json_cmd([hc, "rm", rm_target], timeout=15)
+        if rm_code == 0:
+            removed.append(target)
+
     return {
-        "plan": str(plan_path),
-        "spec_source": str(source_path),
-        "checks": checks,
-        "groups": groups,
-        "verify_task": verify_task,
+        "matched": matched,
+        "removed": removed,
+        "skipped_live": skipped_live,
+        "dry_run": dry_run,
     }
 
 
@@ -578,81 +879,31 @@ def _parse_custom_cmd(raw: str | None) -> list[str] | None:
     return [s.strip() for s in parsed]
 
 
-def _resolve_target(
-    args: argparse.Namespace, config_path: Path, harness: str
-) -> dict[str, Any]:
-    role = args.role
-    tier = args.tier
+def _resolve_target(args: argparse.Namespace, harness: str) -> dict[str, Any]:
     agent = args.agent
-    model = args.model
+    if not agent or agent == "current":
+        raise ValueError("specify --agent (opencode|claude|agy|codex|custom)")
+    if agent not in VALID_AGENTS:
+        raise ValueError(f"--agent must be one of {VALID_AGENTS[1:]}, got {agent!r}")
     effort = args.effort
-    on_machine = args.on
-    custom_cmd = _parse_custom_cmd(args.custom_cmd)
-    read_only = bool(args.read_only or role == "explorer")
-
-    slot: dict[str, Any] | None = None
-    if tier or (not agent and role in ("explorer", "planner")):
-        routing = load_routing(config_path, harness)
-        if not routing:
-            raise ValueError(
-                f"no routing profile for harness {harness!r} at {config_path}; run save-routing or pass --agent"
-            )
-        if tier:
-            if tier not in VALID_TIERS:
-                raise ValueError(f"--tier must be one of {VALID_TIERS}, got {tier!r}")
-            slot = routing.get("workers", {}).get(tier)
-            if not slot:
-                raise ValueError(f"tier {tier!r} is not configured for harness {harness!r} in {config_path}")
-        elif role == "explorer":
-            slot = routing.get("explorer") or routing.get("workers", {}).get("cheap")
-            if not slot:
-                raise ValueError(
-                    f"neither 'explorer' nor 'workers.cheap' is configured for harness {harness!r} in {config_path}"
-                )
-        elif role == "planner":
-            slot = routing.get("planner")
-            if not slot:
-                raise ValueError(f"'planner' is not configured for harness {harness!r} in {config_path}")
-
-    if slot:
-        agent = agent or slot.get("agent")
-        model = model or slot.get("model")
-        effort = effort or slot.get("effort")
-        custom_cmd = custom_cmd or slot.get("cmd")
-        on_machine = on_machine or slot.get("on")
-
-    if not agent:
-        raise ValueError("specify --tier, --role explorer/planner (with saved routing), or --agent")
+    if effort is not None and effort not in VALID_EFFORTS:
+        raise ValueError(f"--effort must be one of {VALID_EFFORTS}, got {effort!r}")
     return {
         "harness": harness,
-        "role": role,
-        "tier": tier,
+        "role": args.role,
+        "tier": args.tier,
         "agent": agent,
-        "model": model,
+        "model": args.model,
         "effort": effort,
-        "custom_cmd": custom_cmd,
-        "on": on_machine,
-        "read_only": read_only,
+        "custom_cmd": _parse_custom_cmd(args.custom_cmd),
+        "on": args.on,
+        "read_only": bool(args.read_only or args.role == "explorer"),
     }
 
 
-def _run_json_cmd(cmd: list[str], timeout: int = 60) -> tuple[int, dict[str, Any] | None, str, str]:
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
-    parsed: dict[str, Any] | None = None
-    if res.stdout.strip():
-        try:
-            obj = json.loads(res.stdout)
-            if isinstance(obj, dict):
-                parsed = obj
-        except json.JSONDecodeError:
-            parsed = None
-    return res.returncode, parsed, res.stdout, res.stderr
-
-
 def cmd_discover(args: argparse.Namespace) -> int:
-    cfg = resolve_config_path(args.config)
     try:
-        info = discover_env(cfg, harness=args.harness)
+        info = discover_capabilities(harness=args.harness, include_models=not args.no_models)
     except ValueError as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 2
@@ -660,54 +911,31 @@ def cmd_discover(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_save_routing(args: argparse.Namespace) -> int:
-    cfg = resolve_config_path(args.config)
-    raw = sys.stdin.read() if args.json_input == "-" else args.json_input
-    try:
-        harness = detect_harness(args.harness, find_binary("hc"))
-        data = json.loads(raw)
-        saved_path = save_routing(data, cfg, harness=harness)
-    except (json.JSONDecodeError, ValueError) as exc:
-        print(json.dumps({"error": str(exc)}), file=sys.stderr)
-        return 2
-    saved_profile = load_routing(saved_path, harness)
-    needs_delegate, external_slots = analyze_delegation(saved_profile)
-    print(
-        json.dumps(
-            {
-                "saved": str(saved_path),
-                "harness": harness,
-                "routing": saved_profile,
-                "needs_delegate": needs_delegate,
-                "external_slots": external_slots,
-            },
-            indent=2,
-        )
-    )
-    return 0
-
-
-def cmd_parse_plan(args: argparse.Namespace) -> int:
-    try:
-        parsed = parse_plan(Path(args.plan))
-    except FileNotFoundError as exc:
-        print(json.dumps({"error": str(exc)}), file=sys.stderr)
-        return 2
-    print(json.dumps(parsed, indent=2))
-    return 0
-
-
 def cmd_launch(args: argparse.Namespace) -> int:
-    cfg = resolve_config_path(args.config)
     try:
         hc_bin = find_binary("hc")
         harness = detect_harness(args.harness, hc_bin)
-        target = _resolve_target(args, cfg, harness)
+        target = _resolve_target(args, harness)
         prompt = _read_prompt(args)
         hc_cmd_bin = hc_bin or "hc"
         agent = target["agent"]
         on_machine = target["on"]
         read_only = target["read_only"]
+
+        if agent != "custom":
+            validate_slots_capabilities(
+                [
+                    (
+                        target["tier"] or target["role"],
+                        {
+                            "agent": agent,
+                            "model": target["model"],
+                            "effort": target["effort"],
+                        },
+                    )
+                ],
+                harness=harness,
+            )
 
         agent_bin = None if (args.dry_run or agent == "custom") else find_binary(agent)
         if not args.dry_run and not hc_bin:
@@ -763,6 +991,8 @@ def cmd_launch(args: argparse.Namespace) -> int:
         "agent": agent,
         "model": target["model"],
         "effort": target["effort"],
+        "effort_applied": effort_is_applied(agent, target["effort"], target["model"]),
+        "warnings": [],
         "tier": target["tier"],
         "on": on_machine,
         "prompt_inline": prompt_inline,
@@ -816,30 +1046,75 @@ def cmd_launch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_collect(args: argparse.Namespace) -> int:
+    try:
+        code, payload = collect_terminals(
+            args.terminals,
+            reply_dir=Path(args.reply_dir),
+            lines=args.lines,
+            keep=args.keep,
+        )
+    except (ValueError, OSError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 2
+    print(json.dumps(payload, indent=2))
+    return code
+
+
+def cmd_cleanup(args: argparse.Namespace) -> int:
+    try:
+        payload = cleanup_terminals(
+            prefix=args.prefix,
+            labels=args.label,
+            include_live=args.include_live,
+            dry_run=args.dry_run,
+        )
+    except (ValueError, RuntimeError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 2
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser for herdr_delegate."""
-    parser = argparse.ArgumentParser(description="Herdr cross-agent delegation helper")
-    parser.add_argument("--config", help="Override routing.json path")
-    parser.add_argument("--harness", help="Override caller harness profile name (agy|claude|opencode|codex|default)")
+    parser = argparse.ArgumentParser(description="Herdr cross-agent delegation engine")
+    parser.add_argument(
+        "--harness",
+        help="Override caller harness profile name (agy|claude|opencode|codex|default)",
+    )
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
-    p_disc = sub.add_parser("discover", help="Discover caller harness, installed agents, models, hc and preset")
+    p_disc = sub.add_parser("discover", help="Discover caller harness, installed agents, models, efforts, and hc")
+    disc_grp = p_disc.add_mutually_exclusive_group()
+    disc_grp.add_argument("--with-models", action="store_true", help="Probe live model/effort/template/machine lists (default)")
+    disc_grp.add_argument("--no-models", action="store_true", help="Skip live model/effort/template/machine probes")
     p_disc.set_defaults(func=cmd_discover)
 
-    p_save = sub.add_parser("save-routing", help="Validate and save routing profile for the active harness")
-    p_save.add_argument("json_input", help="JSON string or '-' for stdin")
-    p_save.set_defaults(func=cmd_save_routing)
+    p_collect = sub.add_parser("collect", help="Collect replies/status from hc terminals and clean up finished ones")
+    p_collect.add_argument("terminals", nargs="+", help="Terminal names or addresses")
+    p_collect.add_argument(
+        "--reply-dir",
+        default=str(Path(tempfile.gettempdir()) / "herdr-delegate"),
+        help="Directory holding <name>.md reply files",
+    )
+    p_collect.add_argument("--lines", type=int, default=200, help="Fallback hc read lines")
+    p_collect.add_argument("--keep", action="store_true", help="Do not kill/rm finished terminals")
+    p_collect.set_defaults(func=cmd_collect)
 
-    p_parse = sub.add_parser("parse-plan", help="Parse Task Table and verify block from a plan")
-    p_parse.add_argument("plan", help="Path to docs/tasks/plan-<slug>.md")
-    p_parse.set_defaults(func=cmd_parse_plan)
+    p_clean = sub.add_parser("cleanup", help="Clean up delegated hc terminals matching prefix/labels")
+    p_clean.add_argument("--prefix", help="Match terminal name prefix")
+    p_clean.add_argument("--label", action="append", help="Filter hc ls with K=V label (repeatable)")
+    p_clean.add_argument("--include-live", action="store_true", help="Also kill/rm live terminals")
+    p_clean.add_argument("--dry-run", action="store_true", help="List matched terminals without killing/removing")
+    p_clean.set_defaults(func=cmd_cleanup)
 
     p_launch = sub.add_parser("launch", help="Launch an interactive worker or explorer terminal via hc")
     p_launch.add_argument("--name", required=True, help="Unique hc terminal name")
     p_launch.add_argument("--cwd", default=".", help="Working directory")
     p_launch.add_argument("--role", default="worker", choices=VALID_ROLES, help="Role: worker|explorer|planner")
-    p_launch.add_argument("--tier", help="Tier to resolve from routing.json")
-    p_launch.add_argument("--agent", help="Explicit agent (opencode|claude|agy|codex|custom)")
+    p_launch.add_argument("--tier", help="Optional tier label (e.g. cheap|mid|strong)")
+    p_launch.add_argument("--agent", required=True, help="Explicit agent (opencode|claude|agy|codex|custom)")
     p_launch.add_argument("--model", help="Explicit model")
     p_launch.add_argument("--effort", help="Explicit effort")
     p_launch.add_argument("--custom-cmd", help="JSON array command when --agent custom")

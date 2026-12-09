@@ -41,7 +41,7 @@ Never consult for routine edits, formatting, or simple file lookups.
    python3 -I <SKILL_DIR>/scripts/herdr_advisor.py consult \
      --name advisor-<slug> --cwd <repo> --brief-file /tmp/herdr-advisor/brief.md
    ```
-   - Call 1 launches one persistent read-only terminal (`claude --tools Read,Grep,Glob`, `agy --mode plan`, `codex --sandbox read-only`, `opencode mini --agent plan`, or `custom`), waits for readiness, sends the brief, and captures the response.
+   - Call 1 launches one persistent read-only terminal (`claude --tools Read,Grep,Glob`, `codex --sandbox read-only`, or `agy --mode accept-edits` / `opencode mini` / `custom` with read-only enforced via brief), waits for readiness, sends the brief, and captures the response.
    - `claude` and `agy` emit OSC 7501, so `hc send --wait` returns `screen` automatically when the turn completes. For CLIs that do not emit OSC 7501 (such as `opencode mini` or custom scripts), pass `--no-wait` and include an explicit reply-file or `hc send <HC_TERMINAL_ID>` instruction in the brief (then wait with `hc wait --children all` or inspect `hc read`).
    - Follow-up calls with the same `--name advisor-<slug>` reuse that live terminal via `hc send`, keeping context cached without resending history.
    - Never exceed `max_calls` (`exit 3`) unless the user explicitly approves `--force-over-cap`.
