@@ -5,11 +5,12 @@ Configures the active harness's profile (`current_harness`; override with `--har
 ## Rules
 - **If `models_probed` was `false` from initial `discover`**, run `python3 -I <DOTFILES_SKILLS>/plan-tasks/scripts/plan_tasks.py discover --with-models` once first to populate live model choices (and reuse that output for `plan-review/setup.md`).
 - **Only offer efforts supported by the chosen agent/model:** `discover --with-models` returns `agents.<agent>.efforts` (for `claude`, `agy`, `codex`) and `agents.opencode.model_efforts` (per-model variant list from `opencode api model.list`). Omit `"effort"` when an `opencode` model has an empty `model_efforts` list (e.g. `mimo-v2.6-flash`) or when an `agy` model encodes effort in its model ID.
+- **Never use `"agent": "current"` on `agy`:** AGY's native `invoke_subagent` ignores concrete model IDs and effort (`Model` only accepts `inherit|flash_lite|flash|pro`, where `pro` resolves to Hydrogen instead of Neon). When `current_harness == "agy"`, never offer `current` — always use explicit `"agent": "agy"` (or `opencode`/`claude`/`codex`) so `herdr-delegate` passes `--model` and `--effort` directly. `save-routing` rejects `"agent": "current"` for `agy`.
 - **Never bundle roles into a single combo question** (no "All native" / "Cheap on opencode" catch-all).
 - Ask **one separate question/tab per slot**, batched into as few multi-question (tabbed) tool calls as your question tool allows:
   - Send all 5 tabs in one call if your question tool supports 5+ questions.
   - If capped at 4 questions per call (e.g. Claude Code's `AskUserQuestion`), send the first 4 tabs in one call and the 5th tab in the next call — never 1-per-turn.
-- Populate every tab's choices directly from the live `discover --with-models` output (`current`, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`).
+- Populate every tab's choices directly from the live `discover --with-models` output (`current` for non-`agy` harnesses, `opencode.models`, `agy.models`, `claude`, `codex`, `custom`, plus optional `"on": "<machine>"`).
 
 ## The 5 Tabs
 **Include concrete `model` on every non-custom tab, plus a supported `effort` (`none|low|medium|high|xhigh|max`)** (required for `current`, `claude`, `codex`; pick from `agents.opencode.model_efforts[<model>]` for `opencode`, and omit when empty).
@@ -39,7 +40,7 @@ Profile schema:
   }
 }
 ```
-Any slot can target `current`, `opencode`, `claude`, `agy`, `codex`, or `custom` (`"cmd": [...]`), plus optional `"on": "<machine>"`.
+Any slot can target `current` (non-`agy` harnesses only), `opencode`, `claude`, `agy`, `codex`, or `custom` (`"cmd": [...]`), plus optional `"on": "<machine>"`.
 
 `save-routing` returns `needs_delegate` and `external_slots`: `false` = all slots run natively; `true` = slots in `external_slots` run via `hc` (`herdr-delegate`), while `"current"` slots remain native.
 

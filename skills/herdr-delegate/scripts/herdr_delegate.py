@@ -24,6 +24,7 @@ CONFIG_VERSION = 2
 VALID_AGENTS = ("current", "opencode", "claude", "agy", "codex", "custom")
 VALID_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 EFFORT_REQUIRED_AGENTS = frozenset({"current", "claude", "codex"})
+DISALLOWED_CURRENT_HARNESSES = frozenset({"agy"})
 EFFORT_SUPPORT: dict[str, bool | str] = {
     "claude": True,
     "codex": True,
@@ -196,12 +197,19 @@ def save_v2_profile(
     return config_path
 
 
-def _validate_slot(slot: Any, label: str) -> dict[str, Any]:
+def _validate_slot(
+    slot: Any, label: str, *, harness: str | None = None
+) -> dict[str, Any]:
     if not isinstance(slot, dict):
         raise ValueError(f"{label} must be an object")
     agent = slot.get("agent")
     if agent not in VALID_AGENTS:
         raise ValueError(f"{label}.agent must be one of {VALID_AGENTS}, got {agent!r}")
+    if harness in DISALLOWED_CURRENT_HARNESSES and agent == "current":
+        raise ValueError(
+            f"{label}.agent cannot be 'current' for harness {harness!r} "
+            f"(native subagents ignore concrete model/effort); use agent={harness!r} instead"
+        )
     out: dict[str, Any] = {"agent": agent}
 
     model = slot.get("model")
@@ -368,6 +376,11 @@ def validate_slot_effort(
 ) -> None:
     """Validate that a slot's effort/variant is supported by its target agent/model."""
     raw_agent = slot.get("agent")
+    if harness in DISALLOWED_CURRENT_HARNESSES and raw_agent == "current":
+        raise ValueError(
+            f"{label}.agent cannot be 'current' for harness {harness!r} "
+            f"(native subagents ignore concrete model/effort); use agent={harness!r} instead"
+        )
     target_agent = harness if raw_agent == "current" else raw_agent
     if target_agent == "custom" or target_agent not in ("claude", "agy", "codex", "opencode"):
         return

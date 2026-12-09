@@ -61,11 +61,11 @@ def resolve_config_path(cli_config: str | None = None) -> Path:
     return DEFAULT_CONFIG_PATH
 
 
-def validate_profile(profile: Any) -> dict[str, Any]:
+def validate_profile(profile: Any, *, harness: str | None = None) -> dict[str, Any]:
     """Validate and normalize a single harness routing profile."""
     if not isinstance(profile, dict):
         raise ValueError("routing profile must be a JSON object")
-    planner = hd._validate_slot(profile.get("planner"), "planner")
+    planner = hd._validate_slot(profile.get("planner"), "planner", harness=harness)
     raw_workers = profile.get("workers")
     if not isinstance(raw_workers, dict) or not raw_workers:
         raise ValueError("workers must be a non-empty object keyed by tier")
@@ -73,10 +73,10 @@ def validate_profile(profile: Any) -> dict[str, Any]:
     for tier, slot in raw_workers.items():
         if tier not in VALID_TIERS:
             raise ValueError(f"workers tier must be one of {VALID_TIERS}, got {tier!r}")
-        workers[tier] = hd._validate_slot(slot, f"workers.{tier}")
+        workers[tier] = hd._validate_slot(slot, f"workers.{tier}", harness=harness)
     out: dict[str, Any] = {"planner": planner, "workers": workers}
     if profile.get("explorer") is not None:
-        out["explorer"] = hd._validate_slot(profile["explorer"], "explorer")
+        out["explorer"] = hd._validate_slot(profile["explorer"], "explorer", harness=harness)
     return out
 
 
@@ -92,7 +92,7 @@ def load_routing(config_path: Path, harness: str) -> dict[str, Any] | None:
 
 def save_routing(profile: dict[str, Any], config_path: Path, harness: str) -> Path:
     """Validate and atomically save one harness's routing profile in the v2 store."""
-    normalized = validate_profile(profile)
+    normalized = validate_profile(profile, harness=harness)
     return hd.save_v2_profile(
         config_path,
         harness,
@@ -525,7 +525,7 @@ def cmd_save_routing(args: argparse.Namespace) -> int:
     try:
         harness = hd.detect_harness(args.harness, hd.find_binary("hc"))
         data = json.loads(raw)
-        normalized = validate_profile(data)
+        normalized = validate_profile(data, harness=harness)
         named_slots: list[tuple[str, dict[str, Any]]] = [("planner", normalized["planner"])]
         if "explorer" in normalized:
             named_slots.append(("explorer", normalized["explorer"]))

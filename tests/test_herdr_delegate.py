@@ -282,6 +282,24 @@ def test_validate_slots_capabilities_and_cli_launch_explicit(tmp_path: Path) -> 
             agent_efforts=agent_map,
             opencode_model_efforts=oc_map,
         )
+    with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
+        hd._validate_slot(
+            {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
+            "planner",
+            harness="agy",
+        )
+    with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
+        hd.validate_slots_capabilities(
+            [("planner", {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"})],
+            harness="agy",
+            agent_efforts=agent_map,
+            opencode_model_efforts=oc_map,
+        )
+    assert hd._validate_slot(
+        {"agent": "current", "model": "opus", "effort": "high"},
+        "planner",
+        harness="claude",
+    ) == {"agent": "current", "model": "opus", "effort": "high"}
 
     res_ok = subprocess.run(
         [

@@ -41,8 +41,8 @@ def test_default_config_path_belongs_to_plan_review() -> None:
 def test_save_and_load_config_per_harness_v2(tmp_path: Path) -> None:
     cfg = tmp_path / "nested" / "config.json"
     agy_profile = _make_profile(
-        implementation_readiness={"agent": "current", "model": "gemini-4-neon-high", "effort": "medium"},
-        zoom_out={"agent": "current", "model": "gemini-4-argon", "effort": "medium"},
+        implementation_readiness={"agent": "agy", "model": "gemini-4-neon-high", "effort": "medium"},
+        zoom_out={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
     )
     claude_profile = _make_profile(
         comprehension={"agent": "current", "model": "haiku", "effort": "low"},
@@ -120,7 +120,14 @@ def test_discover_env_reports_plan_review_config_and_delegation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = tmp_path / "config.json"
-    pr.save_config(_make_profile(), cfg, harness="agy")
+    pr.save_config(
+        _make_profile(
+            implementation_readiness={"agent": "agy", "model": "gemini-4-neon-high", "effort": "medium"},
+            zoom_out={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
+        ),
+        cfg,
+        harness="agy",
+    )
     pr.save_config(
         _make_profile(
             comprehension={"agent": "current", "model": "haiku", "effort": "low"},
@@ -197,7 +204,7 @@ def test_discover_env_reports_plan_review_config_and_delegation(
     assert env_agy["current_harness"] == "agy"
     assert env_agy["all_harnesses"] == ["agy", "claude"]
     assert env_agy["needs_delegate"] is True
-    assert env_agy["external_slots"] == ["comprehension", "apply"]
+    assert env_agy["external_slots"] == ["comprehension", "implementation_readiness", "zoom_out", "apply"]
     assert env_agy["agents"]["opencode"]["efforts"] == ["low", "high", "max"]
     assert env_agy["hc_templates"] == ["claude-chat"]
 
@@ -484,7 +491,7 @@ def test_launch_round_dry_run_mixed_round1_and_round2(tmp_path: Path) -> None:
             apply={"agent": "current", "model": "haiku", "effort": "low"},
         ),
         cfg,
-        harness="agy",
+        harness="claude",
     )
 
     long_slug = "very-long-plan-slug-name-exceeding-limit"
@@ -496,7 +503,7 @@ def test_launch_round_dry_run_mixed_round1_and_round2(tmp_path: Path) -> None:
             "--config",
             str(cfg),
             "--harness",
-            "agy",
+            "claude",
             "launch-round",
             "--dry-run",
             "--plan",
@@ -542,7 +549,7 @@ def test_launch_round_dry_run_mixed_round1_and_round2(tmp_path: Path) -> None:
             "--config",
             str(cfg),
             "--harness",
-            "agy",
+            "claude",
             "launch-round",
             "--dry-run",
             "--plan",
@@ -569,3 +576,35 @@ def test_launch_round_dry_run_mixed_round1_and_round2(tmp_path: Path) -> None:
     r2_prompt = Path(out2["external"][0]["prompt_file"]).read_text(encoding="utf-8")
     assert "Round 2: skip the prelude" in r2_prompt
     assert "B1: updated T2 owns" in r2_prompt
+
+
+def test_agy_rejects_current_agent_in_config(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.json"
+    bad_profile = _make_profile(
+        implementation_readiness={"agent": "current", "model": "gemini-4-neon-high", "effort": "medium"},
+        zoom_out={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
+    )
+    with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
+        pr.validate_profile(bad_profile, harness="agy")
+    with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
+        pr.save_config(bad_profile, cfg, harness="agy")
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT_PATH),
+            "--config",
+            str(cfg),
+            "--harness",
+            "agy",
+            "save-config",
+            json.dumps(bad_profile),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 2
+    err = json.loads(res.stderr)["error"]
+    assert "current" in err and "agy" in err

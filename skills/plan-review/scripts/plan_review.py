@@ -68,7 +68,7 @@ def resolve_config_path(cli_config: str | None = None) -> Path:
     return DEFAULT_CONFIG_PATH
 
 
-def validate_profile(profile: Any) -> dict[str, Any]:
+def validate_profile(profile: Any, *, harness: str | None = None) -> dict[str, Any]:
     """Validate and normalize a single harness plan-review profile."""
     if not isinstance(profile, dict):
         raise ValueError("plan-review profile must be a JSON object")
@@ -79,7 +79,7 @@ def validate_profile(profile: Any) -> dict[str, Any]:
     for slot in VALID_SLOTS:
         if slot not in profile:
             raise ValueError(f"missing required plan-review slot: {slot!r}")
-        normalized[slot] = hd._validate_slot(profile.get(slot), slot)
+        normalized[slot] = hd._validate_slot(profile.get(slot), slot, harness=harness)
     return normalized
 
 
@@ -95,7 +95,7 @@ def load_config(config_path: Path, harness: str) -> dict[str, Any] | None:
 
 def save_config(profile: dict[str, Any], config_path: Path, harness: str) -> Path:
     """Validate and atomically save one harness's plan-review profile in the v2 store."""
-    normalized = validate_profile(profile)
+    normalized = validate_profile(profile, harness=harness)
     return hd.save_v2_profile(
         config_path,
         harness,
@@ -216,7 +216,7 @@ def cmd_save_config(args: argparse.Namespace) -> int:
     try:
         harness = hd.detect_harness(args.harness, hd.find_binary("hc"))
         data = json.loads(raw)
-        normalized = validate_profile(data)
+        normalized = validate_profile(data, harness=harness)
         hd.validate_slots_capabilities(
             [(slot, normalized[slot]) for slot in VALID_SLOTS],
             harness=harness,

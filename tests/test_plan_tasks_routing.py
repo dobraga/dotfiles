@@ -22,12 +22,12 @@ def test_default_config_path_belongs_to_plan_tasks() -> None:
 def test_save_and_load_routing_per_harness_v2(tmp_path: Path) -> None:
     cfg = tmp_path / "nested" / "routing.json"
     agy_profile = {
-        "planner": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
+        "planner": {"agent": "agy", "model": "gemini-4-neon-high", "effort": "high"},
         "explorer": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"},
         "workers": {
             "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"},
-            "mid": {"agent": "current", "model": "gemini-4-argon", "effort": "medium"},
-            "strong": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
+            "mid": {"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
+            "strong": {"agent": "agy", "model": "gemini-4-neon-high", "effort": "high"},
         },
     }
     claude_profile = {
@@ -98,7 +98,7 @@ def test_discover_env_fast_path_and_with_models(
     cfg = tmp_path / "routing.json"
     pt.save_routing(
         {
-            "planner": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
+            "planner": {"agent": "agy", "model": "gemini-4-neon-high", "effort": "high"},
             "workers": {"cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"}},
         },
         cfg,
@@ -174,7 +174,7 @@ def test_discover_env_fast_path_and_with_models(
     assert env_agy["current_harness"] == "agy"
     assert env_agy["all_harnesses"] == ["agy", "claude"]
     assert env_agy["needs_delegate"] is True
-    assert env_agy["external_slots"] == ["workers.cheap"]
+    assert env_agy["external_slots"] == ["planner", "workers.cheap"]
     assert env_agy["agents"]["opencode"]["models"] == [
         "opencode-go/deepseek-v4.1-flash",
         "opencode-go/glm-5.3-flash",
@@ -219,7 +219,7 @@ def test_cli_launch_dry_run_resolves_harness_explorer_machine_and_warnings(tmp_p
     cfg = tmp_path / "routing.json"
     pt.save_routing(
         {
-            "planner": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
+            "planner": {"agent": "agy", "model": "gemini-4-neon-high", "effort": "high"},
             "workers": {
                 "cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low", "on": "gpu-box"},
             },
@@ -496,3 +496,35 @@ Apply CODE_B using E2.
     )
     assert bad.returncode == 2
     assert "T99" in json.loads(bad.stderr)["error"]
+
+
+def test_agy_rejects_current_agent_in_routing(tmp_path: Path) -> None:
+    cfg = tmp_path / "routing.json"
+    bad_profile = {
+        "planner": {"agent": "current", "model": "gemini-4-neon-high", "effort": "high"},
+        "workers": {"cheap": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"}},
+    }
+    with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
+        pt.validate_profile(bad_profile, harness="agy")
+    with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
+        pt.save_routing(bad_profile, cfg, harness="agy")
+
+    res = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT_PATH),
+            "--config",
+            str(cfg),
+            "--harness",
+            "agy",
+            "save-routing",
+            json.dumps(bad_profile),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 2
+    err = json.loads(res.stderr)["error"]
+    assert "current" in err and "agy" in err
