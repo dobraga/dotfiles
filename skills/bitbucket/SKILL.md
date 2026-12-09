@@ -31,6 +31,7 @@ If `status` fails, report its message (401 bad credentials, missing `BB_TOKEN`) 
 uv run $S prs WS/SLUG                  # open PRs with CI roll-up (ok / run / FAIL / none)
 uv run $S prs --mine                   # my open PRs
 uv run $S pr WS/SLUG#ID                # title, reviewers, +/- lines, description, CI, last 5 comments
+uv run $S diff WS/SLUG#ID              # unified diff of the PR
 uv run $S ci WS/SLUG#ID                # CI checks with URLs
 uv run $S ci-log WS/SLUG#ID [--build N] [--tail 40]   # log tail of the failed step of the failed pipeline
 uv run $S comments WS/SLUG#ID --limit 10   # "#id [re #parent] author @file:line: text"

@@ -8,6 +8,7 @@ Usage:
     uv run bb.py status
     uv run bb.py prs [WS/SLUG] [--mine] [--limit N]
     uv run bb.py pr WS/SLUG#ID [--comments N]
+    uv run bb.py diff WS/SLUG#ID
     uv run bb.py ci WS/SLUG#ID
     uv run bb.py ci-log WS/SLUG#ID [--build N] [--tail N]
     uv run bb.py ci-run WS/SLUG#ID [--build N] [--yes]
@@ -175,9 +176,9 @@ class Client:
         }
         return self._check(resp, (200,), hints)
 
-    async def text(self, url: str) -> str:
-        """Fetch a plain-text body, such as a pipeline step log."""
-        resp = await self._http.get(url, headers={"Accept": "application/octet-stream"})
+    async def text(self, url: str, accept: str = "application/octet-stream") -> str:
+        """Fetch a plain-text body, such as a pipeline step log or PR diff."""
+        resp = await self._http.get(url, headers={"Accept": accept})
         if resp.status_code != 200:
             self._check(resp, (200,), {403: "token lacks scope", 404: "not found or no access"})
         return resp.text
@@ -310,6 +311,20 @@ class Pr(Command):
         if desc := pr.summary.raw.strip():
             lines.append("description: " + _clip(desc, 600))
         return [*lines, *ci, *comments]
+
+
+class Diff(Command):
+    """Unified diff for a pull request."""
+
+    ref: CliPositionalArg[PrRef]
+
+    async def run(self, client: Client) -> list[str]:
+        repo, pr_id = _split(self.ref)
+        raw = await client.text(
+            f"{API}/repositories/{repo}/pullrequests/{pr_id}/diff",
+            accept="text/plain",
+        )
+        return raw.splitlines()
 
 
 class Ci(Command):
@@ -518,6 +533,7 @@ class Bb(BaseSettings, cli_kebab_case=True, cli_prog_name="bb"):
     status: CliSubCommand[Login]
     prs: CliSubCommand[Prs]
     pr: CliSubCommand[Pr]
+    diff: CliSubCommand[Diff]
     ci: CliSubCommand[Ci]
     ci_log: CliSubCommand[CiLog]
     ci_run: CliSubCommand[CiRun]
