@@ -255,6 +255,7 @@
     }
   },
   "autoCompactWindow": 700000,
+  "advisorModel": "opus",
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
   "autoCompactEnabled": true,
