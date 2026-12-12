@@ -159,3 +159,7 @@ for _agent in agy claude codex; do
 done
 unset _agent
 # [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+
+# browser-use: drive the main PC browser (Windows) through the ssh -R tunnel on 9333
+export BU_NAME=main
+export BU_CDP_URL=http://127.0.0.1:9333
