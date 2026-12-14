@@ -47,28 +47,29 @@
     "ctrl-shift-n": "space.new",
     "ctrl-t": "mod.open:dg-new-tab",
     "ctrl-shift-k": "mod.open:picker",
-    "ctrl-shift-f": "mod.open:dg-project-search",
+    "ctrl-shift-f": "dg-tabs.search",
     "ctrl-shift-p": "app.palette",
     "ctrl-,": "mod.open:dg-settings",
     "ctrl-shift-o": "pane.split:right",
     "ctrl-shift-e": "pane.split:down",
-    "ctrl-w": {
-      "command": "tab.close",
-      "args": {
-        "confirmed": true
-      }
-    },
-    "ctrl-shift-w": {
-      "command": "tab.close",
-      "args": {
-        "confirmed": true
-      }
-    },
+    "ctrl-w": "dg-nav.close",
+    "ctrl-shift-w": "dg-nav.close",
     "ctrl-shift-x": "pane.close",
     "ctrl-shift-z": "pane.zoom",
     "ctrl-shift-l": "layout.switch",
     "f2": "tab.rename",
-    "shift-f2": "space.rename"
+    "shift-f2": "space.rename",
+    "ctrl-space 1": "dg-nav.view:spaces",
+    "ctrl-space 2": "dg-nav.view:files",
+    "ctrl-space 3": "dg-nav.view:git",
+    "ctrl-space 4": "dg-nav.view:tasks",
+    "ctrl-space 5": "dg-nav.view:inbox",
+    "ctrl-space n": "dg-nav.view:notes",
+    "ctrl-space 6": "dg-nav.view:dashboard",
+    "ctrl-space 7": "dg-nav.view:usage",
+    "ctrl-space 8": "dg-nav.view:skills",
+    "ctrl-space 9": "dg-nav.view:prs",
+    "ctrl-space 0": "dg-nav.toggle-side"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",
@@ -76,7 +77,7 @@
     "ctrl-right": "send:\u001bf",
     "ctrl-shift-c": "terminal.copy",
     "ctrl-shift-v": "terminal.paste",
-    "ctrl-shift-f": "mod.open:dg-project-search",
+    "ctrl-shift-f": "dg-tabs.search",
     "ctrl-f": "terminal.search",
     "ctrl-v": "terminal.paste_image",
     "ctrl-insert": "terminal.copy",
@@ -91,6 +92,17 @@
     "ctrl-space shift-p": "dg-spaces.prev",
     "ctrl-tab": "dg-tabs.next",
     "ctrl-shift-tab": "dg-tabs.prev",
-    "ctrl-p": "mod.open:dg-file-picker"
+    "ctrl-p": "dg-tabs.quickopen"
+  },
+  "layout:dg-workbench-layout": {
+    "alt-down": "dg-spaces.next",
+    "alt-up": "dg-spaces.prev",
+    "ctrl-shift-pagedown": "dg-spaces.next",
+    "ctrl-shift-pageup": "dg-spaces.prev",
+    "ctrl-space shift-n": "dg-spaces.next",
+    "ctrl-space shift-p": "dg-spaces.prev",
+    "ctrl-tab": "dg-tabs.next",
+    "ctrl-shift-tab": "dg-tabs.prev",
+    "ctrl-p": "dg-tabs.quickopen"
   }
 }
