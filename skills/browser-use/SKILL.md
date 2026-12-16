@@ -176,6 +176,8 @@ If you get stuck on a browser mechanic, check https://github.com/browser-use/bro
 - Omnibox popups are not real work tabs.
 - CDP target order is not Chrome's visible tab-strip order.
 - `BU_CDP_URL` is an HTTP DevTools endpoint; the daemon resolves it to WebSocket.
+- `list_tabs()` returns dicts keyed by `targetId` (not `id`). For React/Vue controlled text inputs, prefer built-in `fill_input(selector, text)` over raw `Input.insertText` so framework listeners receive `input`/`change` events.
+- When Chrome runs on a different OS over `BU_CDP_URL` (e.g., Linux client to Windows Chrome), `DOM.setFileInputFiles` with a local path produces a `0`-byte `File` and `upload_file()` can fire a failing initial POST that leaves React upload widgets in an error state; inject file bytes once via JS `new File([bytes], name, {type})` + `DataTransfer` + `change` event, then verify `input.files[0].size > 0` and UI state.
 
 ## Domain Skills
 
