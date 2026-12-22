@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -485,7 +486,9 @@ Apply CODE_B using E2.
     assert "E1 `src/a.py:10`" in prompt
     assert "E2 `src/b.py:20`" not in prompt
     assert "V1: pytest tests/test_a.py" in prompt
-    assert "V2: pytest tests/test_b.py" not in prompt
+    own, others = prompt.split("## Other tasks' checks")
+    assert "V2: pytest tests/test_b.py" not in own
+    assert "V2: pytest tests/test_b.py" in others
     assert 'hc send t99 "Done (my-feature-t1)' in prompt
 
     bad = subprocess.run(
@@ -528,3 +531,140 @@ def test_agy_rejects_current_agent_in_routing(tmp_path: Path) -> None:
     assert res.returncode == 2
     err = json.loads(res.stderr)["error"]
     assert "current" in err and "agy" in err
+
+
+DECISIONS_PLAN = """# Plan: Web
+
+# Spec
+
+## Scope
+- Repo `/r`, branch `main`.
+
+## Task Table
+| task | effort | model | owns | depends on | group | check |
+|---|---|---|---|---|---|---|
+| T1 Build `a.py` | low | mid | Create `src/a.py`, Modify `src/b.py` | - | 1 | V1 |
+| T2 Phone | low | mid | Modify `src/c.py` | T1 | 2 | V1 |
+| T3 Broken | low | mid | Modify `src/d.py` | T1 | 2 | V1 |
+
+```verify
+V1: true
+```
+
+## Decisions
+1. **Command.** Body one; see Decision 4.
+2. **Routes:**
+   - `GET /`: nested route.
+   1. nested number.
+3. **Limits.** Body three.
+4. **Phone.** Body four.
+5. **Extra.** Body five.
+
+## Context
+- Plain fact without a path.
+- E1 `src/z.py:1`: other evidence.
+
+## Task detail
+### T1
+Follow Decisions 1 to 2 and 5.
+### T2
+Do the phone.
+### T3
+Follow Decision 9.
+"""
+
+
+def _slice(tmp_path: Path, task_id: str, *extra: str) -> tuple[dict, str]:
+    plan = tmp_path / "plan-web.md"
+    plan.write_text(DECISIONS_PLAN, encoding="utf-8")
+    out = tmp_path / "out.md"
+    res = subprocess.run(  # noqa: S603 - fixed local script
+        [sys.executable, "-I", str(SCRIPT_PATH), "slice-task", str(plan), task_id, "--out", str(out), *extra],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "HC_TERMINAL_ID": "t42"},
+    )
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout), out.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Follow Decisions 1 to 3, 15 and 16 (15 in `x`)", [1, 2, 3, 15, 16]),
+        ("Decisions 1-3", [1, 2, 3]),
+        ("Decisions 1–2, and 7", [1, 2, 7]),
+        ("Decision 6. Then 9 files", [6]),
+        ("per D3 and D12", [3, 12]),
+        ("no citation, 4 files", []),
+    ],
+)
+def test_cited_decisions(text: str, expected: list[int]) -> None:
+    assert pt._cited_decisions(text) == expected
+
+
+@pytest.mark.parametrize("style", ["{n}. **T{n}.** b{n}", "- **D{n}: T{n}.** b{n}", "### D{n} T{n}\nb{n}"])
+def test_split_decisions_styles(style: str) -> None:
+    items = pt._split_decisions("\n".join(style.format(n=n) for n in (1, 2)))
+    assert list(items) == [1, 2]
+    assert "b1" in items[1] and "b2" not in items[1]
+
+
+def test_slice_includes_cited_decisions_scope_and_context(tmp_path: Path) -> None:
+    data, prompt = _slice(tmp_path, "T1")
+    assert data["warnings"] == []
+    assert "prompt" not in data
+    for text in ("Body one", "nested route", "nested number", "Body five", "branch `main`", "Plain fact"):
+        assert text in prompt
+    for text in ("Body three", "Body four", "other evidence"):
+        assert text not in prompt
+    assert "3 Limits; 4 Phone" in prompt
+    assert "T1 Build `a.py` (tier" in prompt
+    assert data["owns"] == ["Create `src/a.py`", "Modify `src/b.py`"]
+    assert "- Create `src/a.py`\n- Modify `src/b.py`\n" in prompt
+
+
+def test_slice_without_citations_lists_titles_only(tmp_path: Path) -> None:
+    data, prompt = _slice(tmp_path, "T2")
+    assert data["warnings"] == []
+    assert "1 Command; 2 Routes; 3 Limits; 4 Phone; 5 Extra" in prompt
+    assert "Body four" not in prompt
+
+
+def test_slice_warns_on_missing_decision(tmp_path: Path) -> None:
+    data, prompt = _slice(tmp_path, "T3")
+    assert "Decision 9 not found" in data["warnings"][0]
+    assert "WARNING: cited Decision 9" in prompt
+
+
+def test_slice_native_and_rules(tmp_path: Path) -> None:
+    data, prompt = _slice(tmp_path, "T1", "--native", "--rule", "No release builds.", "--rule", "No installs.")
+    assert data["reply_file"] is None
+    for text in ("hc send", "Reply file", "in Herdr"):
+        assert text not in prompt
+    assert "final message" in prompt
+    assert "- No release builds.\n- No installs.\n" in prompt
+    assert "hc send t42" in _slice(tmp_path, "T1")[1]
+
+
+def test_extract_h2_accepts_a_parenthesised_suffix() -> None:
+    assert pt._extract_h2("## Decisions (full)\n1. **A.** b\n\n## Context\nc\n", "Decisions") == "1. **A.** b"
+
+
+def test_other_checks_lists_only_other_tasks_and_cuts_long_commands() -> None:
+    lines = pt._other_checks({"V1": "own", "V2": "lint plan", "V3": "x" * 500}, ["V1"], Path("p.md"))
+    text = "\n".join(lines)
+    assert "- V2: lint plan" in lines
+    assert "V1" not in text
+    assert f"- V3: {'x' * pt.OTHER_CHECK_MAX_CHARS} ... (cut)" in lines
+    assert "Full text in p.md" in text
+    assert pt._other_checks({"V1": "own"}, ["V1"], Path("p.md")) == []
+
+
+def test_slice_names_other_tasks_checks() -> None:
+    plan = SCRIPT_PATH.parents[3] / "docs" / "tasks" / "archive" / "2026-12-herdr-advisor-hardening.md"
+    prompt = pt.slice_task(plan, "T2", native=True)["prompt"]
+    own, other = prompt.split("## Other tasks' checks")
+    assert "- V5: " in own and "- V1: " not in own
+    assert "- V1: " in other and "- V5: " not in other

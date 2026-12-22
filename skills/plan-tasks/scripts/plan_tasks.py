@@ -49,6 +49,13 @@ SPEC_H1_RE = re.compile(r"^# Spec\b", re.MULTILINE)
 TABLE_HEADER_RE = re.compile(r"^\|\s*task\s*\|", re.IGNORECASE)
 TASK_ID_RE = re.compile(r"^(T\d+)\b")
 V_ID_RE = re.compile(r"\bV(\d+)(?:-V(\d+))?\b")
+DECISION_START_RE = re.compile(r"^(?:#{3,4} |[-*] )?(?:\*\*)?(?:D(\d+)\b|(\d+)[.)]\s)", re.MULTILINE)
+DECISION_CITE_RE = re.compile(
+    r"\bDecisions?\s+(D?\d+(?:(?:\s*,\s*(?:and\s+)?|\s+(?:and|to|through)\s+|\s*[-–&/]\s*)D?\d+)*)",
+    re.IGNORECASE,
+)
+CONTEXT_MAX_LINES = 60
+OTHER_CHECK_MAX_CHARS = 200
 
 
 def resolve_config_path(cli_config: str | None = None) -> Path:
@@ -176,7 +183,10 @@ def discover_env(
 
 
 def _strip_cell(val: str) -> str:
-    return val.strip().strip("`")
+    """Trim a table cell, unwrapping backticks only when they enclose all of it."""
+    text = val.strip()
+    m = re.fullmatch(r"`([^`]*)`", text)
+    return m.group(1).strip() if m else text
 
 
 def _split_list(val: str) -> list[str]:
@@ -288,7 +298,7 @@ def parse_plan(plan_path: Path) -> dict[str, Any]:
 
 def _extract_h2(text: str, heading: str) -> str:
     m = re.search(
-        rf"^## {re.escape(heading)}\s*\n(.*?)(?=^## |\Z)",
+        rf"^## {re.escape(heading)}(?:[ \t]*\([^\n]*\))?\s*\n(.*?)(?=^## |\Z)",
         text,
         re.MULTILINE | re.DOTALL | re.IGNORECASE,
     )
@@ -318,6 +328,76 @@ def _owned_paths(owns: list[str]) -> list[str]:
     return paths
 
 
+def _cited_decisions(text: str) -> list[int]:
+    """Return the Decision numbers a text cites: `Decisions 1 to 9, 15 and 16`, `D3`."""
+    cited = {int(n) for n in re.findall(r"\bD(\d+)\b", text)}
+    for m in DECISION_CITE_RE.finditer(text):
+        for part in re.finditer(r"(\d+)(?:\s*(?:to|through|[-–])\s*D?(\d+))?", m.group(1)):
+            start = int(part.group(1))
+            cited.update(range(start, int(part.group(2) or start) + 1))
+    return sorted(cited)
+
+
+def _split_decisions(body: str) -> dict[int, str]:
+    """Split a Decisions section into unindented numbered items, nested lines included."""
+    matches = list(DECISION_START_RE.finditer(body))
+    out: dict[int, str] = {}
+    for idx, m in enumerate(matches):
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(body)
+        out.setdefault(int(m.group(1) or m.group(2)), body[m.start() : end].strip())
+    return out
+
+
+def _decisions_section(body: str, cited: list[int], source: Path) -> tuple[str, list[str]]:
+    """Render the cited Decisions in full and the others as a title index."""
+    if not body:
+        return "", [f"task cites Decisions {cited} but the plan has none"] if cited else []
+    items = _split_decisions(body)
+    if not items:
+        return body, []
+    missing = [n for n in cited if n not in items]
+    warnings = [f"cited Decision {n} not found in {source}" for n in missing]
+    parts = [items[n] for n in cited if n in items]
+    parts.extend(f"WARNING: {w}. Report it before relying on it." for w in warnings)
+    others = [n for n in items if n not in cited]
+    if others:
+        titles = []
+        for n in others:
+            m = re.search(r"\*\*(.+?)\*\*", items[n])
+            title = re.sub(r"^D?\d+[.:)]?\s*", "", m.group(1)).rstrip(".:") if m else ""
+            titles.append(f"{n} {title}".strip())
+        parts.append(
+            f"Not cited by this task (full text in {source}, `## Decisions`; "
+            f"read one only if you need it): {'; '.join(titles)}."
+        )
+    return "\n".join(parts), warnings
+
+
+def _other_checks(checks: dict[str, str], own: list[str], source: Path) -> list[str]:
+    """Render the plan's checks that other tasks own, long commands cut."""
+    others = {vid: cmd for vid, cmd in checks.items() if vid not in own}
+    if not others:
+        return []
+    lines = [
+        "",
+        "## Other tasks' checks (your change must not break them)",
+        (
+            "Run each one your files can affect. One that fails only because its own task has not "
+            f"run yet is fine; fix any other failure you cause, or report it. Full text in {source}."
+        ),
+    ]
+    for vid, cmd in others.items():
+        cut = len(cmd) > OTHER_CHECK_MAX_CHARS
+        lines.append(f"- {vid}: {cmd[:OTHER_CHECK_MAX_CHARS]}{' ... (cut)' if cut else ''}")
+    return lines
+
+
+def _context_units(body: str) -> list[str]:
+    """Split Context into `###` blocks, or into unindented lines with their nested lines."""
+    pattern = r"^(?=### )" if re.search(r"^### ", body, re.MULTILINE) else r"^(?=\S)"
+    return [u.rstrip() for u in re.split(pattern, body, flags=re.MULTILINE) if u.strip()]
+
+
 def slice_task(
     plan_path: Path,
     task_id: str,
@@ -325,8 +405,14 @@ def slice_task(
     name: str | None = None,
     reply_file: str | None = None,
     parent_hc_id: str | None = None,
+    native: bool = False,
+    rules: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Deterministically slice a single task brief from a plan/spec (0 LLM tokens)."""
+    """Deterministically slice a single task brief from a plan/spec (0 LLM tokens).
+
+    `native` targets an in-process subagent: no reply file and no `hc send`.
+    `rules` are extra lines for the Boundaries section.
+    """
     parsed = parse_plan(plan_path)
     target_id = task_id.strip().upper()
     row: dict[str, Any] | None = None
@@ -399,27 +485,27 @@ def slice_task(
     elif target_body and any(p in target_body for p in owned):
         target_blocks.append(target_body)
 
-    # Context (capped at 60 lines)
-    context_body = _extract_h2(spec_text, "Context")
+    # Scope and Decisions (a legacy plan may keep them outside the spec file)
+    plan_text = plan_path.read_text(encoding="utf-8")
+    scope_body = _extract_h2(spec_text, "Scope") or _extract_h2(plan_text, "Scope")
+    decisions_source = source_path
+    decisions_body = _extract_h2(spec_text, "Decisions")
+    if not decisions_body:
+        decisions_source = plan_path
+        decisions_body = _extract_h2(plan_text, "Decisions")
+    cited = _cited_decisions("\n".join([row["task"], task_detail, task_tests, *target_blocks]))
+    decisions_section, warnings = _decisions_section(decisions_body, cited, decisions_source)
+
+    # Context: all of it, minus evidence items (`E<n>`) that belong to other tasks
     evidence_tags = set(re.findall(r"\bE\d+\b", task_detail))
     context_lines: list[str] = []
-    if context_body:
-        h3_ctx = _split_h3_blocks(context_body)
-        if h3_ctx:
-            for heading, block in h3_ctx:
-                if any(p in block for p in owned) or any(
-                    re.search(rf"\b{re.escape(tag)}\b", block) for tag in evidence_tags
-                ):
-                    context_lines.extend(block.splitlines())
-        if not context_lines:
-            for ln in context_body.splitlines():
-                if any(p in ln for p in owned) or any(
-                    re.search(rf"\b{re.escape(tag)}\b", ln) for tag in evidence_tags
-                ):
-                    context_lines.append(ln)
-    truncated_ctx = len(context_lines) > 60
-    if truncated_ctx:
-        context_lines = context_lines[:60]
+    for unit in _context_units(_extract_h2(spec_text, "Context")):
+        m_tag = re.match(r"(?:### |[-*] )?(?:\*\*)?(E\d+)\b", unit)
+        if m_tag and m_tag.group(1) not in evidence_tags and not any(p in unit for p in owned):
+            continue
+        context_lines.extend(unit.splitlines())
+    truncated_ctx = len(context_lines) > CONTEXT_MAX_LINES
+    context_lines = context_lines[:CONTEXT_MAX_LINES]
 
     checks_lines = [
         f"- {vid}: {parsed['checks'][vid]}"
@@ -446,11 +532,13 @@ def slice_task(
         "\n".join(context_lines) if context_lines else f"See {source_path} (`## Context`)."
     )
     if truncated_ctx:
-        ctx_section += f"\n(Truncated to 60 lines; full context in {source_path}.)"
+        ctx_section += f"\n(Truncated to {CONTEXT_MAX_LINES} lines; full context in {source_path}.)"
     checks_section = "\n".join(checks_lines) if checks_lines else "None"
 
+    role = "the worker" if native else "a delegated worker in Herdr"
     parts = [
-        f"You are a delegated worker in Herdr (`{worker_name}`). Complete only the task below.",
+        f"You are {role} (`{worker_name}`). Complete only the task below, tests included.",
+        f"It is cut from the approved plan {source_path}; open that only for something missing here.",
         "",
         "## Task",
         f"- **Row:** {row['task']} (tier: `{row['tier']}`, effort: `{row['effort']}`)",
@@ -458,6 +546,12 @@ def slice_task(
     if task_detail:
         parts.extend(["", task_detail])
     parts.extend(["", "## Owns (files you may create/edit/delete)", owns_section])
+    if scope_body:
+        parts.extend(
+            ["", "## Scope (the whole plan's; Owns above limits what you edit)", scope_body]
+        )
+    if decisions_section:
+        parts.extend(["", "## Decisions", decisions_section])
     parts.extend(["", "## Context", ctx_section])
     if target_blocks:
         parts.extend(["", "## Target text", "\n\n".join(target_blocks)])
@@ -468,18 +562,25 @@ def slice_task(
             "",
             "## Checks (run last, must exit 0)",
             checks_section,
+            *_other_checks(parsed["checks"], row["checks"], source_path),
             "",
             "## Boundaries",
             "- Never start subagents or `hc` child terminals.",
             "- Never edit files outside Owns.",
-            "- If blocked by missing context, ambiguity, or a permission prompt, stop and report `blocked: <reason>`.",
+            "- Never commit, stash or push.",
+            "- Never grade your own work against a rubric assigned to another judge.",
+            *(f"- {rule}" for rule in rules or []),
+            "- If a Decision proves wrong or impossible, or you are blocked by missing context, ambiguity, or a permission prompt, stop and report `blocked: <reason>`.",
             "",
             "## Reply",
-            "Write a concise summary (changed files, exact check commands + pass/fail output, or `blocked: <reason>`) to:",
-            f"`Reply file: {reply_path}`",
         ]
     )
-    if parent_hc_id:
+    report = "a concise summary (changed files, exact check commands + exit status and closing output, any deviation or doubt, or `blocked: <reason>`)"
+    if native:
+        parts.append(f"Return {report} as your final message. Claim nothing you did not run.")
+    else:
+        parts.extend([f"Write {report} to:", f"`Reply file: {reply_path}`"])
+    if parent_hc_id and not native:
         parts.extend(
             [
                 "",
@@ -498,7 +599,8 @@ def slice_task(
         "owns": row["owns"],
         "checks": row["checks"],
         "name": worker_name,
-        "reply_file": reply_path,
+        "reply_file": None if native else reply_path,
+        "warnings": warnings,
         "prompt": "\n".join(parts) + "\n",
     }
 
@@ -572,11 +674,13 @@ def cmd_slice_task(args: argparse.Namespace) -> int:
             name=args.name,
             reply_file=args.reply_file,
             parent_hc_id=args.parent_hc_id,
+            native=args.native,
+            rules=args.rule,
         )
         if args.out:
             out_path = Path(args.out)
             out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_text(sliced["prompt"], encoding="utf-8")
+            out_path.write_text(sliced.pop("prompt"), encoding="utf-8")
             sliced["prompt_file"] = str(out_path)
     except (FileNotFoundError, ValueError, OSError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
@@ -735,7 +839,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_slice.add_argument("plan", help="Path to docs/tasks/plan-<slug>.md")
     p_slice.add_argument("task_id", help="Task ID (e.g. T1)")
     p_slice.add_argument("--name", help="Override worker terminal name")
-    p_slice.add_argument("--out", help="Write rendered prompt to this file")
+    p_slice.add_argument("--out", help="Write rendered prompt to this file (and leave it out of the JSON)")
+    p_slice.add_argument("--native", action="store_true", help="Prompt for a native subagent: no reply file, no hc send")
+    p_slice.add_argument("--rule", action="append", default=[], help="Extra Boundaries line (repeatable)")
     p_slice.add_argument("--reply-file", help="Override reply file path in prompt")
     p_slice.add_argument(
         "--parent-hc-id",
