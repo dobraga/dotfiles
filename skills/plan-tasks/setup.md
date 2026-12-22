@@ -1,6 +1,6 @@
 # Routing Setup Wizard (`plan-tasks`)
 
-Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/plan-tasks/routing.json` (`version: 2`) — the **single source of truth** for all `/plan-tasks` models (both `"current"` native slots and external `hc` slots) — **and** `~/.config/plan-review/config.json` (4 tabs via `<DOTFILES_SKILLS>/plan-review/setup.md`) together. Every agent supports effort/variants when configured: `claude` (`--effort`), `codex` (`-c model_reasoning_effort=...`), `agy` (`--effort`), and `opencode` (`provider/model#<variant>`).
+Configures the active harness's profile (`current_harness`; override with `--harness <name>`) in `~/.config/plan-tasks/routing.json` (`version: 2`) — the **single source of truth** for all `/plan-tasks` models (both `"current"` native slots and external `hc` slots) — **and** `~/.config/plan-review/config.json` (1 tab via `<DOTFILES_SKILLS>/plan-review/setup.md`) together. Every agent supports effort/variants when configured: `claude` (`--effort`), `codex` (`-c model_reasoning_effort=...`), `agy` (`--effort`), and `opencode` (`provider/model#<variant>`).
 
 ## Rules
 - **If `models_probed` was `false` from initial `discover`**, run `python3 -I <DOTFILES_SKILLS>/plan-tasks/scripts/plan_tasks.py discover --with-models` once first to populate live model choices (and reuse that output for `plan-review/setup.md`).
@@ -45,7 +45,7 @@ Any slot can target `current` (non-`agy` harnesses only), `opencode`, `claude`, 
 `save-routing` returns `needs_delegate` and `external_slots`: `false` = all slots run natively; `true` = slots in `external_slots` run via `hc` (`herdr-delegate`), while `"current"` slots remain native.
 
 ## Also Configure `plan-review`
-Immediately after saving `routing.json`, read `<DOTFILES_SKILLS>/plan-review/setup.md`, run its 4-tab wizard (reusing the same `discover --with-models` output), and save `~/.config/plan-review/config.json` via `plan_review.py save-config`.
+Immediately after saving `routing.json`, read `<DOTFILES_SKILLS>/plan-review/setup.md`, run its 1-tab wizard (reusing the same `discover --with-models` output), and save `~/.config/plan-review/config.json` via `plan_review.py save-config`.
 
 ## Setup-Only Requests
 If the user asked for setup only (e.g. "vamos só fazer o setup"), report both saved `[<current_harness>]` profiles (`plan-tasks` + `plan-review`, with `needs_delegate` and `external_slots`) and **stop** — do not ask for a task scope or launch a planner.

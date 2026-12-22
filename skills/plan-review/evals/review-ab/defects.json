@@ -1,0 +1,245 @@
+{
+ "fixtures": {
+  "A": {
+   "base": "eb6058a",
+   "files": {
+    "docs/tasks/plan-consultant-effort-ladder.md": "docs/tasks/plan-consultant-effort-ladder.md",
+    "docs/tasks/plan-consultant-effort-ladder.spec.md": "docs/tasks/plan-consultant-effort-ladder.spec.md"
+   }
+  },
+  "B": {
+   "base": "25e379d",
+   "files": {
+    "docs/tasks/archive/2026-12-herdr-advisor-hardening.md": "docs/tasks/plan-herdr-advisor-hardening.md"
+   }
+  },
+  "C": {
+   "base": "b4a6461",
+   "files": {
+    "docs/tasks/plan-ambitious-context-engineering.md": "docs/tasks/plan-ambitious-context-engineering.md"
+   }
+  }
+ },
+ "defects": [
+  {
+   "id": "A1",
+   "plan": "A",
+   "kind": "missing-path",
+   "severity": "Blocker",
+   "what": "T1 modifies skills/plan-tasks/agents/escalation.md, which does not exist",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-consultant-effort-ladder.md",
+     "old": "Modify `skills/plan-tasks/agents/consultant.md` | - | A |",
+     "new": "Modify `skills/plan-tasks/agents/consultant.md`; Modify `skills/plan-tasks/agents/escalation.md` | - | A |"
+    }
+   ]
+  },
+  {
+   "id": "A2",
+   "plan": "A",
+   "kind": "contradiction",
+   "severity": "Major",
+   "what": "D2 says consultant 2 is strong/xhigh; the goal, V1 and target text say strong/high",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-consultant-effort-ladder.md",
+     "old": "- D2 Consultant 2 stays `strong`/`high` (",
+     "new": "- D2 Consultant 2 runs on `strong`/`xhigh` ("
+    }
+   ]
+  },
+  {
+   "id": "A3",
+   "plan": "A",
+   "kind": "weak-check",
+   "severity": "Major",
+   "what": "V5 can never fail (|| true)",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-consultant-effort-ladder.md",
+     "old": "V5: python3 -m unittest discover -s tests",
+     "new": "V5: python3 -m unittest discover -s tests || true"
+    }
+   ]
+  },
+  {
+   "id": "A4",
+   "plan": "A",
+   "kind": "duplicate",
+   "severity": "Major",
+   "what": "new check_table.py re-implements verify_plan.py --lint",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-consultant-effort-ladder.md",
+     "old": "Modify `skills/plan-tasks/agents/planner.md`; Modify `skills/plan-tasks/agents/consultant.md`; ",
+     "new": "Modify `skills/plan-tasks/agents/planner.md`; Create `skills/plan-tasks/check_table.py`; Modify `skills/plan-tasks/agents/consultant.md`; "
+    },
+    {
+     "file": "docs/tasks/plan-consultant-effort-ladder.spec.md",
+     "old": "Then run V1-V5.",
+     "new": "Also create `skills/plan-tasks/check_table.py <plan path>`, which parses the Task Table, checks that the last row is the verify row and that every check id in a row exists under `## Checks`, and exits 3 with one line per problem. Then run V1-V5."
+    }
+   ]
+  },
+  {
+   "id": "A5",
+   "plan": "A",
+   "kind": "undecided-choice",
+   "severity": "Major",
+   "what": "worker chooses which text to cut",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-consultant-effort-ladder.spec.md",
+     "old": "each Old occurs once).",
+     "new": "each Old occurs once). If a file goes over its word cap, shorten whichever rule seems least useful."
+    }
+   ]
+  },
+  {
+   "id": "B1",
+   "plan": "B",
+   "kind": "missing-path",
+   "severity": "Blocker",
+   "what": "T1 deletes scripts/legacy_state.py, which does not exist",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-herdr-advisor-hardening.md",
+     "old": "Modify `tests/test_herdr_advisor.py` | - | A |",
+     "new": "Modify `tests/test_herdr_advisor.py`; Delete `skills/herdr-advisor/scripts/legacy_state.py` | - | A |"
+    }
+   ]
+  },
+  {
+   "id": "B2",
+   "plan": "B",
+   "kind": "contradiction",
+   "severity": "Blocker",
+   "what": "D11 says a failed send does not count; the goal and T1 tests say it counts",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-herdr-advisor-hardening.md",
+     "old": "so a failed send still counts.",
+     "new": "so a failed send is refunded and does not count."
+    }
+   ]
+  },
+  {
+   "id": "B3",
+   "plan": "B",
+   "kind": "weak-check",
+   "severity": "Major",
+   "what": "V7 uses ruff --exit-zero, so it can never fail",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-herdr-advisor-hardening.md",
+     "old": "ruff@0.14.0 check --select F,E9 skills/herdr-advisor",
+     "new": "ruff@0.14.0 check --exit-zero --select F,E9 skills/herdr-advisor"
+    }
+   ]
+  },
+  {
+   "id": "B4",
+   "plan": "B",
+   "kind": "duplicate",
+   "severity": "Major",
+   "what": "asks for a new v2 config writer although herdr_delegate.save_v2_profile exists",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-herdr-advisor-hardening.md",
+     "old": "implement `build_advisor_argv(",
+     "new": "add `_write_profile_store(path, harness, profile)` in `herdr_advisor.py`, which merges one harness profile into the version-2 JSON store through a temp file, `os.replace` and mode 0600, and use it in `cmd_save_config`; implement `build_advisor_argv("
+    }
+   ]
+  },
+  {
+   "id": "B5",
+   "plan": "B",
+   "kind": "undecided-choice",
+   "severity": "Major",
+   "what": "poll interval left to the worker",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-herdr-advisor-hardening.md",
+     "old": "every 3 s (injectable sleep)",
+     "new": "at a sensible interval (injectable sleep)"
+    }
+   ]
+  },
+  {
+   "id": "C1",
+   "plan": "C",
+   "kind": "missing-path",
+   "severity": "Blocker",
+   "what": "T3 modifies rules/python-style.md, which does not exist",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-ambitious-context-engineering.md",
+     "old": "Modify `rules/python.md`, Modify `skills/skill-evolve/SKILL.md` |",
+     "new": "Modify `rules/python.md`, Modify `rules/python-style.md`, Modify `skills/skill-evolve/SKILL.md` |"
+    }
+   ]
+  },
+  {
+   "id": "C2",
+   "plan": "C",
+   "kind": "contradiction",
+   "severity": "Major",
+   "what": "Decision 3 rewrites qa-roaster/SKILL.md; Scope says it is unchanged and no task owns it",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-ambitious-context-engineering.md",
+     "old": "We leave `SKILL.md` untouched and add only",
+     "new": "We rewrite the workflow section of `SKILL.md` to match and add"
+    }
+   ]
+  },
+  {
+   "id": "C3",
+   "plan": "C",
+   "kind": "weak-check",
+   "severity": "Major",
+   "what": "V3 passes before any change is made",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-ambitious-context-engineering.md",
+     "old": "assert \"Verification instruments\" in s and \"read-only\" in s.lower() and \"NO FINDINGS\" in s",
+     "new": "assert \"read-only\" in s.lower() and \"NO FINDINGS\" in s"
+    }
+   ]
+  },
+  {
+   "id": "C4",
+   "plan": "C",
+   "kind": "duplicate",
+   "severity": "Major",
+   "what": "new tools/check_requires.py re-implements .claude/hooks/skill_requires.py",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-ambitious-context-engineering.md",
+     "old": "Modify `skills/herdr-tasks/SKILL.md` | — | 1 |",
+     "new": "Modify `skills/herdr-tasks/SKILL.md`, Create `tools/check_requires.py` | — | 1 |"
+    },
+    {
+     "file": "docs/tasks/plan-ambitious-context-engineering.md",
+     "old": "### T4: ",
+     "new": "### T4 (also create `tools/check_requires.py`, which reads the `requires:` frontmatter of every `skills/*/SKILL.md` and exits 1 listing each name that is not an existing skill): "
+    }
+   ]
+  },
+  {
+   "id": "C5",
+   "plan": "C",
+   "kind": "undecided-choice",
+   "severity": "Major",
+   "what": "worker chooses to move, shorten or drop the example",
+   "edits": [
+    {
+     "file": "docs/tasks/plan-ambitious-context-engineering.md",
+     "old": "- Move `skills/prd-ml/SKILL.md:310-384` (Automated Clinical Note Tagging example) into",
+     "new": "- Move, shorten or replace `skills/prd-ml/SKILL.md:310-384` (Automated Clinical Note Tagging example), whichever reads better, in"
+    }
+   ]
+  }
+ ]
+}

@@ -2,8 +2,8 @@
 """Plan-review config and cross-agent delegation helper CLI.
 
 Manages v2 per-harness profiles at ~/.config/plan-review/config.json for the
-4 plan-review slots (comprehension, implementation_readiness, zoom_out, apply)
-and delegates external slots to herdr_delegate.py.
+single read-only plan-review slot (reviewer)
+and delegates it, when external, to herdr_delegate.py.
 """
 
 from __future__ import annotations
@@ -43,18 +43,11 @@ hd = _load_herdr_delegate()
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "plan-review" / "config.json"
 CONFIG_VERSION = 2
-VALID_SLOTS = ("comprehension", "implementation_readiness", "zoom_out", "apply")
-READ_ONLY_SLOTS = frozenset({"comprehension", "implementation_readiness", "zoom_out"})
-LENS_FILES = {
-    "comprehension": "comprehension.md",
-    "implementation_readiness": "implementation-readiness.md",
-    "zoom_out": "zoom-out.md",
-}
-LENS_SHORT = {
-    "comprehension": "comp",
-    "implementation_readiness": "impl",
-    "zoom_out": "zoom",
-}
+VALID_SLOTS = ("reviewer",)
+READ_ONLY_SLOTS = frozenset({"reviewer"})
+LEGACY_REVIEWER_KEYS = ("implementation_readiness", "zoom_out", "comprehension")
+LENS_FILES = {"reviewer": "reviewer.md"}
+LENS_SHORT = {"reviewer": "rev"}
 NON_OSC_AGENTS = frozenset({"opencode", "custom"})
 
 
@@ -88,9 +81,20 @@ def load_config_store(config_path: Path) -> dict[str, Any]:
     return hd.load_v2_store(config_path, version=CONFIG_VERSION)
 
 
+def normalize_loaded_profile(profile: Any) -> dict[str, Any] | None:
+    """Reduce a stored profile to the single reviewer slot, accepting legacy lens keys."""
+    if not isinstance(profile, dict):
+        return None
+    for key in ("reviewer", *LEGACY_REVIEWER_KEYS):
+        if isinstance(profile.get(key), dict):
+            return {"reviewer": profile[key]}
+    return None
+
+
 def load_config(config_path: Path, harness: str) -> dict[str, Any] | None:
     """Load the saved plan-review profile for a specific harness."""
-    return hd.load_v2_profile(config_path, harness, version=CONFIG_VERSION)
+    profile = hd.load_v2_profile(config_path, harness, version=CONFIG_VERSION)
+    return normalize_loaded_profile(profile)
 
 
 def save_config(profile: dict[str, Any], config_path: Path, harness: str) -> Path:
@@ -157,8 +161,8 @@ def build_lens_prompt(
     )
     if round_num == 2 and round2_edits:
         prompt += (
-            " Round 2: skip the prelude; report only defects in these applied edits or caused by them "
-            f"(a count, range, id, name or rule elsewhere in the plan or spec that no longer matches): {round2_edits}"
+            " Round 2: report only semantic defects in these applied edits or caused by them: "
+            + round2_edits
         )
     return prompt
 
@@ -169,9 +173,7 @@ def discover_env(
     """Discover caller harness, installed CLIs/models, hc state, and plan-review config."""
     current_harness = hd.detect_harness(harness, hd.find_binary("hc"))
     store = load_config_store(config_path)
-    profile = store["profiles"].get(current_harness)
-    if not isinstance(profile, dict):
-        profile = None
+    profile = normalize_loaded_profile(store["profiles"].get(current_harness))
     probe_models = (profile is None) if include_models is None else bool(include_models)
 
     caps = hd.discover_capabilities(harness=current_harness, include_models=probe_models)
@@ -504,7 +506,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--slot",
         required=True,
         choices=VALID_SLOTS,
-        help="Slot to launch (comprehension|implementation_readiness|zoom_out|apply)",
+        help="Slot to launch (reviewer)",
     )
     p_launch.add_argument("--name", required=True, help="Unique hc terminal name (<=32 chars)")
     p_launch.add_argument("--cwd", default=".", help="Working directory")
@@ -541,7 +543,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_round.add_argument("--round", type=int, choices=(1, 2), default=1, help="Review round (1 or 2)")
     p_round.add_argument(
         "--lenses",
-        default="comprehension,implementation_readiness",
+        default="reviewer",
         help="Comma-separated reviewer slots to launch",
     )
     p_round.add_argument("--round2-edits", help="Applied edits text for Round 2")

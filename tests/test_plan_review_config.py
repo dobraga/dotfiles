@@ -15,23 +15,8 @@ sys.path.insert(0, str(SCRIPTS))
 import plan_review as pr  # noqa: E402
 
 
-def _make_profile(
-    *,
-    comprehension: dict | None = None,
-    implementation_readiness: dict | None = None,
-    zoom_out: dict | None = None,
-    apply: dict | None = None,
-) -> dict:
-    return {
-        "comprehension": comprehension
-        or {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"},
-        "implementation_readiness": implementation_readiness
-        or {"agent": "current", "model": "opus", "effort": "medium"},
-        "zoom_out": zoom_out
-        or {"agent": "current", "model": "sonnet", "effort": "medium"},
-        "apply": apply
-        or {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"},
-    }
+def _make_profile(*, reviewer: dict | None = None) -> dict:
+    return {"reviewer": reviewer or {"agent": "current", "model": "opus", "effort": "medium"}}
 
 
 def test_default_config_path_belongs_to_plan_review() -> None:
@@ -41,13 +26,9 @@ def test_default_config_path_belongs_to_plan_review() -> None:
 def test_save_and_load_config_per_harness_v2(tmp_path: Path) -> None:
     cfg = tmp_path / "nested" / "config.json"
     agy_profile = _make_profile(
-        implementation_readiness={"agent": "agy", "model": "gemini-4-neon-high", "effort": "medium"},
-        zoom_out={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
+        reviewer={"agent": "agy", "model": "gemini-4-neon-high", "effort": "medium"}
     )
-    claude_profile = _make_profile(
-        comprehension={"agent": "current", "model": "haiku", "effort": "low"},
-        apply={"agent": "current", "model": "haiku", "effort": "low"},
-    )
+    claude_profile = _make_profile()
     pr.save_config(agy_profile, cfg, harness="agy")
     pr.save_config(claude_profile, cfg, harness="claude")
 
@@ -65,29 +46,63 @@ def test_save_and_load_config_per_harness_v2(tmp_path: Path) -> None:
     assert pr.load_config(cfg, "agy") is None
 
 
+def test_load_config_legacy_fallback(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.json"
+    impl = {"agent": "claude", "model": "opus", "effort": "medium"}
+    zoom = {"agent": "current", "model": "sonnet", "effort": "medium"}
+    comp = {"agent": "current", "model": "haiku", "effort": "low"}
+    apply = {"agent": "current", "model": "haiku", "effort": "low"}
+    legacy = {
+        "comprehension": comp,
+        "implementation_readiness": impl,
+        "zoom_out": zoom,
+        "apply": apply,
+    }
+    cases = [
+        (legacy, impl, ["reviewer"]),
+        ({"comprehension": comp, "zoom_out": zoom, "apply": apply}, zoom, []),
+        ({"comprehension": comp, "apply": apply}, comp, []),
+        ({**legacy, "reviewer": zoom}, zoom, []),
+        ({**legacy, "implementation_readiness": "broken"}, zoom, []),
+        ({"apply": apply}, None, []),
+    ]
+    for stored, slot, external in cases:
+        cfg.write_text(
+            json.dumps({"version": 2, "profiles": {"claude": stored}}), encoding="utf-8"
+        )
+        expected = None if slot is None else {"reviewer": slot}
+        assert pr.load_config(cfg, "claude") == expected
+        env = pr.discover_env(cfg, harness="claude", include_models=False)
+        assert env["saved_config"] == expected
+        assert env["external_slots"] == external
+        assert pr.analyze_delegation(expected) == (bool(external), external)
+
+
 @pytest.mark.parametrize(
     "bad",
     [
         "not-a-dict",
         {},
-        # Missing one required slot
+        # Legacy 4-slot profile is load-only, never accepted for saving
         {
             "comprehension": {"agent": "current", "model": "haiku", "effort": "low"},
             "implementation_readiness": {"agent": "current", "model": "opus", "effort": "medium"},
             "zoom_out": {"agent": "current", "model": "sonnet", "effort": "medium"},
+            "apply": {"agent": "current", "model": "haiku", "effort": "low"},
         },
-        # Unknown extra slot
+        # Unknown extra slots
         {**_make_profile(), "extra_slot": {"agent": "current", "model": "haiku", "effort": "low"}},
+        {**_make_profile(), "apply": {"agent": "current", "model": "haiku", "effort": "low"}},
         # Missing model on non-custom
-        _make_profile(comprehension={"agent": "opencode", "effort": "low"}),
+        _make_profile(reviewer={"agent": "opencode", "effort": "low"}),
         # Missing effort on non-custom
-        _make_profile(apply={"agent": "current", "model": "haiku"}),
+        _make_profile(reviewer={"agent": "current", "model": "haiku"}),
         # Invalid effort
-        _make_profile(zoom_out={"agent": "current", "model": "sonnet", "effort": "turbo"}),
+        _make_profile(reviewer={"agent": "current", "model": "sonnet", "effort": "turbo"}),
         # Invalid agent
-        _make_profile(comprehension={"agent": "unknown", "model": "x", "effort": "low"}),
+        _make_profile(reviewer={"agent": "unknown", "model": "x", "effort": "low"}),
         # Custom missing cmd
-        _make_profile(comprehension={"agent": "custom"}),
+        _make_profile(reviewer={"agent": "custom"}),
     ],
 )
 def test_validate_profile_rejects_invalid_inputs(bad: object) -> None:
@@ -96,24 +111,15 @@ def test_validate_profile_rejects_invalid_inputs(bad: object) -> None:
 
 
 def test_validate_profile_accepts_custom_slot() -> None:
-    profile = _make_profile(
-        comprehension={"agent": "custom", "cmd": ["my-reviewer", "--ro"]},
-    )
+    profile = _make_profile(reviewer={"agent": "custom", "cmd": ["my-reviewer", "--ro"]})
     normalized = pr.validate_profile(profile)
-    assert normalized["comprehension"] == {"agent": "custom", "cmd": ["my-reviewer", "--ro"]}
+    assert normalized["reviewer"] == {"agent": "custom", "cmd": ["my-reviewer", "--ro"]}
 
 
 def test_analyze_delegation_native_vs_external() -> None:
-    native = _make_profile(
-        comprehension={"agent": "current", "model": "haiku", "effort": "low"},
-        implementation_readiness={"agent": "current", "model": "opus", "effort": "medium"},
-        zoom_out={"agent": "current", "model": "sonnet", "effort": "medium"},
-        apply={"agent": "current", "model": "haiku", "effort": "low"},
-    )
-    assert pr.analyze_delegation(native) == (False, [])
-
-    mixed = _make_profile()
-    assert pr.analyze_delegation(mixed) == (True, ["comprehension", "apply"])
+    assert pr.analyze_delegation(_make_profile()) == (False, [])
+    external = _make_profile(reviewer={"agent": "claude", "model": "haiku", "effort": "low"})
+    assert pr.analyze_delegation(external) == (True, ["reviewer"])
 
 
 def test_discover_env_reports_plan_review_config_and_delegation(
@@ -121,21 +127,11 @@ def test_discover_env_reports_plan_review_config_and_delegation(
 ) -> None:
     cfg = tmp_path / "config.json"
     pr.save_config(
-        _make_profile(
-            implementation_readiness={"agent": "agy", "model": "gemini-4-neon-high", "effort": "medium"},
-            zoom_out={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
-        ),
+        _make_profile(reviewer={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"}),
         cfg,
         harness="agy",
     )
-    pr.save_config(
-        _make_profile(
-            comprehension={"agent": "current", "model": "haiku", "effort": "low"},
-            apply={"agent": "current", "model": "haiku", "effort": "low"},
-        ),
-        cfg,
-        harness="claude",
-    )
+    pr.save_config(_make_profile(), cfg, harness="claude")
 
     bins = {
         "hc": "/usr/local/bin/hc",
@@ -204,7 +200,7 @@ def test_discover_env_reports_plan_review_config_and_delegation(
     assert env_agy["current_harness"] == "agy"
     assert env_agy["all_harnesses"] == ["agy", "claude"]
     assert env_agy["needs_delegate"] is True
-    assert env_agy["external_slots"] == ["comprehension", "implementation_readiness", "zoom_out", "apply"]
+    assert env_agy["external_slots"] == ["reviewer"]
     assert env_agy["agents"]["opencode"]["efforts"] == ["low", "high", "max"]
     assert env_agy["hc_templates"] == ["claude-chat"]
 
@@ -216,7 +212,7 @@ def test_discover_env_reports_plan_review_config_and_delegation(
 
 def test_cli_save_config_and_discover_roundtrip(tmp_path: Path) -> None:
     cfg = tmp_path / "config.json"
-    profile = _make_profile()
+    profile = _make_profile(reviewer={"agent": "claude", "model": "haiku", "effort": "low"})
 
     save_res = subprocess.run(
         [
@@ -239,7 +235,7 @@ def test_cli_save_config_and_discover_roundtrip(tmp_path: Path) -> None:
     assert saved_out["saved"] == str(cfg)
     assert saved_out["harness"] == "claude"
     assert saved_out["needs_delegate"] is True
-    assert saved_out["external_slots"] == ["comprehension", "apply"]
+    assert saved_out["external_slots"] == ["reviewer"]
 
     disc_res = subprocess.run(
         [
@@ -260,29 +256,14 @@ def test_cli_save_config_and_discover_roundtrip(tmp_path: Path) -> None:
     disc_out = json.loads(disc_res.stdout)
     assert disc_out["config_path"] == str(cfg)
     assert disc_out["saved_config"] == profile
-    assert disc_out["external_slots"] == ["comprehension", "apply"]
+    assert disc_out["external_slots"] == ["reviewer"]
 
 
-def test_cli_launch_dry_run_read_only_and_writable(tmp_path: Path) -> None:
+def test_cli_launch_dry_run_reviewer(tmp_path: Path) -> None:
     cfg = tmp_path / "config.json"
-    pr.save_config(
-        _make_profile(
-            comprehension={"agent": "claude", "model": "haiku", "effort": "low", "on": "gpu-box"},
-            implementation_readiness={"agent": "opencode", "model": "opencode-go/glm-5.3-flash", "effort": "high"},
-            zoom_out={"agent": "custom", "cmd": ["my-zoom", "--ro"]},
-            apply={"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"},
-        ),
-        cfg,
-        harness="agy",
-    )
 
-    for slot_name, expected_terminal in (
-        ("comprehension", "gpu-box/pr-demo-r1-comp"),
-        ("implementation_readiness", "pr-demo-r1-impl"),
-        ("zoom_out", "pr-demo-r1-zoom"),
-    ):
-        short_name = expected_terminal.split("/")[-1]
-        res = subprocess.run(
+    def launch(slot: str, name: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603 - fixed local script
             [
                 sys.executable,
                 "-I",
@@ -294,9 +275,9 @@ def test_cli_launch_dry_run_read_only_and_writable(tmp_path: Path) -> None:
                 "launch",
                 "--dry-run",
                 "--slot",
-                slot_name,
+                slot,
                 "--name",
-                short_name,
+                name,
                 "--cwd",
                 str(tmp_path),
                 "--prompt",
@@ -306,46 +287,25 @@ def test_cli_launch_dry_run_read_only_and_writable(tmp_path: Path) -> None:
             text=True,
             check=False,
         )
+
+    for reviewer, terminal in (
+        ({"agent": "claude", "model": "haiku", "effort": "low", "on": "gpu-box"}, "gpu-box/pr-demo-r1-rev"),
+        ({"agent": "custom", "cmd": ["my-review", "--ro"]}, "pr-demo-r1-rev"),
+    ):
+        pr.save_config(_make_profile(reviewer=reviewer), cfg, harness="agy")
+        res = launch("reviewer", "pr-demo-r1-rev")
         assert res.returncode == 0, res.stderr
         out = json.loads(res.stdout)
         assert out["read_only"] is True
-        assert out["terminal"] == expected_terminal
-        assert "--label" in out["cmd"]
+        assert out["terminal"] == terminal
         assert "herdr-delegate.mode=read-only" in out["cmd"]
-        assert f"herdr-delegate.task={slot_name}" in out["cmd"]
-        if slot_name == "zoom_out":
-            assert out["agent"] == "custom"
-            assert out["cmd"][-2:] == ["my-zoom", "--ro"]
+        assert "herdr-delegate.task=reviewer" in out["cmd"]
+        if reviewer["agent"] == "custom":
+            assert out["cmd"][-2:] == ["my-review", "--ro"]
 
-    res_apply = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "--harness",
-            "agy",
-            "launch",
-            "--dry-run",
-            "--slot",
-            "apply",
-            "--name",
-            "pr-demo-apply",
-            "--cwd",
-            str(tmp_path),
-            "--prompt",
-            "Apply fixes",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res_apply.returncode == 0, res_apply.stderr
-    apply_out = json.loads(res_apply.stdout)
-    assert apply_out["read_only"] is False
-    assert "herdr-delegate.mode=read-only" not in apply_out["cmd"]
-    assert "herdr-delegate.task=apply" in apply_out["cmd"]
+    res_apply = launch("apply", "pr-demo-apply")
+    assert res_apply.returncode == 2
+    assert "invalid choice" in res_apply.stderr
 
 
 def test_cli_launch_rejects_current_agent_and_missing_profile(tmp_path: Path) -> None:
@@ -363,9 +323,9 @@ def test_cli_launch_rejects_current_agent_and_missing_profile(tmp_path: Path) ->
             "launch",
             "--dry-run",
             "--slot",
-            "comprehension",
+            "reviewer",
             "--name",
-            "pr-demo-r1-comp",
+            "pr-demo-r1-rev",
             "--prompt",
             "Review",
         ],
@@ -389,9 +349,9 @@ def test_cli_launch_rejects_current_agent_and_missing_profile(tmp_path: Path) ->
             "launch",
             "--dry-run",
             "--slot",
-            "implementation_readiness",
+            "reviewer",
             "--name",
-            "pr-demo-r1-impl",
+            "pr-demo-r1-rev",
             "--prompt",
             "Review",
         ],
@@ -405,184 +365,120 @@ def test_cli_launch_rejects_current_agent_and_missing_profile(tmp_path: Path) ->
 
 def test_opencode_and_agy_optional_effort_and_capability_rejection(tmp_path: Path) -> None:
     cfg = tmp_path / "config.json"
-    valid_profile = {
-        "comprehension": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-        "implementation_readiness": {"agent": "agy", "model": "gemini-4-neon-high"},
-        "zoom_out": {"agent": "opencode", "model": "opencode-go/glm-5.3-flash", "effort": "high"},
-        "apply": {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "low"},
-    }
-    res = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "--harness",
-            "claude",
-            "save-config",
-            json.dumps(valid_profile),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, res.stderr
-    out = json.loads(res.stdout)
-    assert out["warnings"] == []
+
+    def save(reviewer: dict) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603 - fixed local script
+            [
+                sys.executable,
+                "-I",
+                str(SCRIPT_PATH),
+                "--config",
+                str(cfg),
+                "--harness",
+                "claude",
+                "save-config",
+                json.dumps(_make_profile(reviewer=reviewer)),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    for valid in (
+        {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+        {"agent": "agy", "model": "gemini-4-neon-high"},
+        {"agent": "opencode", "model": "opencode-go/glm-5.3-flash", "effort": "high"},
+    ):
+        res = save(valid)
+        assert res.returncode == 0, res.stderr
+        assert json.loads(res.stdout)["warnings"] == []
 
     # Reject unsupported opencode variant (medium on deepseek-v4.1-flash)
-    bad_oc = dict(valid_profile)
-    bad_oc["comprehension"] = {
-        "agent": "opencode",
-        "model": "opencode-go/deepseek-v4.1-flash",
-        "effort": "medium",
-    }
-    bad_oc_res = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "--harness",
-            "claude",
-            "save-config",
-            json.dumps(bad_oc),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+    bad_oc_res = save(
+        {"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "medium"}
     )
     assert bad_oc_res.returncode == 2
     assert "supported: low, high, max" in json.loads(bad_oc_res.stderr)["error"]
 
     # Reject unsupported claude effort (none)
-    bad_cl = dict(valid_profile)
-    bad_cl["implementation_readiness"] = {"agent": "current", "model": "opus", "effort": "none"}
-    bad_cl_res = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "--harness",
-            "claude",
-            "save-config",
-            json.dumps(bad_cl),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    bad_cl_res = save({"agent": "current", "model": "opus", "effort": "none"})
     assert bad_cl_res.returncode == 2
     assert "not supported by claude" in json.loads(bad_cl_res.stderr)["error"]
 
 
-def test_launch_round_dry_run_mixed_round1_and_round2(tmp_path: Path) -> None:
+def test_launch_round_dry_run_round1_and_optin_round2(tmp_path: Path) -> None:
     cfg = tmp_path / "config.json"
     prompt_dir = tmp_path / "prompts"
-    pr.save_config(
-        _make_profile(
-            comprehension={"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
-            implementation_readiness={"agent": "claude", "model": "opus", "effort": "medium"},
-            zoom_out={"agent": "current", "model": "sonnet", "effort": "medium"},
-            apply={"agent": "current", "model": "haiku", "effort": "low"},
-        ),
-        cfg,
-        harness="claude",
-    )
 
-    long_slug = "very-long-plan-slug-name-exceeding-limit"
-    r1 = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "--harness",
-            "claude",
-            "launch-round",
-            "--dry-run",
-            "--plan",
-            "/repo/docs/tasks/plan-demo.md",
-            "--spec",
-            "none",
-            "--cwd",
-            str(tmp_path),
-            "--slug",
-            long_slug,
-            "--round",
-            "1",
-            "--lenses",
-            "comprehension,implementation_readiness,zoom_out",
-            "--prompt-dir",
-            str(prompt_dir),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert r1.returncode == 0, r1.stderr
-    out1 = json.loads(r1.stdout)
-    assert len(out1["native"]) == 1
-    assert out1["native"][0]["slot"] == "zoom_out"
-    assert len(out1["external"]) == 2
+    def launch_round(reviewer: dict, *extra: str) -> subprocess.CompletedProcess[str]:
+        pr.save_config(_make_profile(reviewer=reviewer), cfg, harness="claude")
+        return subprocess.run(  # noqa: S603 - fixed local script
+            [
+                sys.executable,
+                "-I",
+                str(SCRIPT_PATH),
+                "--config",
+                str(cfg),
+                "--harness",
+                "claude",
+                "launch-round",
+                "--dry-run",
+                "--plan",
+                "/repo/docs/tasks/plan-demo.md",
+                "--cwd",
+                str(tmp_path),
+                "--slug",
+                "very-long-plan-slug-name-exceeding-limit",
+                "--prompt-dir",
+                str(prompt_dir),
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
-    by_slot = {item["slot"]: item for item in out1["external"]}
-    comp = by_slot["comprehension"]
-    impl = by_slot["implementation_readiness"]
-    assert comp["read_only"] is True
-    assert impl["read_only"] is True
-    assert len(comp["terminal"]) <= 32
-    assert len(impl["terminal"]) <= 32
-    assert "Write your report to" in Path(comp["prompt_file"]).read_text(encoding="utf-8")
-    assert "Write your report to" not in Path(impl["prompt_file"]).read_text(encoding="utf-8")
+    native = launch_round(_make_profile()["reviewer"])
+    assert native.returncode == 0, native.stderr
+    out = json.loads(native.stdout)
+    assert out["external"] == []
+    assert [item["slot"] for item in out["native"]] == ["reviewer"]
+    assert "reviewer.md" in out["native"][0]["prompt"]
 
-    r2 = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            str(SCRIPT_PATH),
-            "--config",
-            str(cfg),
-            "--harness",
-            "claude",
-            "launch-round",
-            "--dry-run",
-            "--plan",
-            "/repo/docs/tasks/plan-demo.md",
-            "--cwd",
-            str(tmp_path),
-            "--slug",
-            "demo",
-            "--round",
-            "2",
-            "--lenses",
-            "comprehension",
-            "--round2-edits",
-            "B1: updated T2 owns",
-            "--prompt-dir",
-            str(prompt_dir),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+    for reviewer, needs_report_file in (
+        ({"agent": "claude", "model": "opus", "effort": "medium"}, False),
+        ({"agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}, True),
+    ):
+        res = launch_round(reviewer)
+        assert res.returncode == 0, res.stderr
+        out = json.loads(res.stdout)
+        assert out["native"] == []
+        (item,) = out["external"]
+        assert item["read_only"] is True
+        assert item["terminal"].endswith("-rev")
+        assert len(item["terminal"]) <= 32
+        prompt = Path(item["prompt_file"]).read_text(encoding="utf-8")
+        assert ("Write your report to" in prompt) is needs_report_file
+        assert "Round 2" not in prompt
+
+    r2 = launch_round(
+        _make_profile()["reviewer"], "--round", "2", "--round2-edits", "B1: updated T2 owns"
     )
     assert r2.returncode == 0, r2.stderr
-    out2 = json.loads(r2.stdout)
-    r2_prompt = Path(out2["external"][0]["prompt_file"]).read_text(encoding="utf-8")
-    assert "Round 2: skip the prelude" in r2_prompt
-    assert "B1: updated T2 owns" in r2_prompt
+    assert (
+        "Round 2: report only semantic defects in these applied edits or caused by them: "
+        "B1: updated T2 owns"
+    ) in json.loads(r2.stdout)["native"][0]["prompt"]
+
+    old = launch_round(_make_profile()["reviewer"], "--lenses", "comprehension")
+    assert old.returncode == 2
+    assert "--lenses" in json.loads(old.stderr)["error"]
 
 
 def test_agy_rejects_current_agent_in_config(tmp_path: Path) -> None:
     cfg = tmp_path / "config.json"
     bad_profile = _make_profile(
-        implementation_readiness={"agent": "current", "model": "gemini-4-neon-high", "effort": "medium"},
-        zoom_out={"agent": "agy", "model": "gemini-4-argon", "effort": "medium"},
+        reviewer={"agent": "current", "model": "gemini-4-neon-high", "effort": "medium"}
     )
     with pytest.raises(ValueError, match="cannot be 'current' for harness 'agy'"):
         pr.validate_profile(bad_profile, harness="agy")

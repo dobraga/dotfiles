@@ -317,6 +317,9 @@ V2: test -f src/b.txt && test -f src/a.txt
 """
 
 
+BASELINE = "\n## Baseline\n```text\n0000000\n```\n"
+
+
 class Lint(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -447,6 +450,28 @@ class Lint(unittest.TestCase):
         (self.tasks / "plan-bar.spec.md").write_text(glob)
         self.assert_silent("L7", self.lint())
 
+    def test_l7_ignores_completed_unarchived_plan(self):
+        ticked = "- [x] T1 a written (V1)\n- [x] T2 b written (V2)\n"
+        open_box = "- [ ] T1 a written (V1)\n- [x] T2 b written (V2)\n"
+        manual = "- [ ] Manual: spot check (person)\n"
+        other = LINT_SPEC.replace("plan-foo", "plan-bar")
+        head = other[: other.index("- [ ] T1 a written")]
+        (self.tasks / "plan-bar.md").write_text(
+            LINT_PLAN.replace("plan-foo", "plan-bar")
+        )
+        for boxes, done in (
+            (ticked, True),
+            (ticked + manual, True),
+            (manual.replace("[ ]", "[x]"), True),
+            (open_box, False),
+            (manual, False),
+            ("", False),
+        ):
+            with self.subTest(boxes=boxes):
+                (self.tasks / "plan-bar.spec.md").write_text(head + boxes)
+                check = self.assert_silent if done else self.assert_fires
+                check("L7", self.lint())
+
     def test_l8_fragile_verify_commands(self):
         for old, new in (
             ("test -f src/a.txt", "python3 -m unittest | grep 'Ran 3 tests'"),
@@ -475,9 +500,10 @@ class Lint(unittest.TestCase):
         bare = [("Name of b? Default: b.", "Name of b?")]
         self.assert_fires("L10", self.lint(edit=bare))
 
-    def test_l11_spec_without_terms_line(self):
-        proc = self.lint(spec=LINT_SPEC.replace("Terms: none\n", " Terms: none\n"))
-        self.assert_fires("L11", proc)
+    def test_l11_terms_line_is_optional(self):
+        proc = self.lint(spec=LINT_SPEC.replace("Terms: none\n", ""))
+        self.assert_silent("L11", proc)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
 
     def test_l12_plan_over_500_words(self):
         words = "word " * 501
@@ -503,6 +529,78 @@ class Lint(unittest.TestCase):
         ).replace("## Tmp", "## Steps")
         self.assert_fires("L13", self.lint(plan=swapped))
         self.assert_silent("L13", self.lint(plan=LINT_PLAN))
+
+    def test_l14_owned_path_existence(self):
+        for verb in ("Modify", "Delete"):
+            with self.subTest(verb=verb):
+                edit = [("Create `src/b.txt`", f"{verb} `src/b.txt`")]
+                proc = self.lint(edit=edit)
+                self.assert_fires("L14", proc)
+                self.assertIn(f"T2 {verb} path does not exist: src/b.txt", proc.stdout)
+        earlier = [("Create `src/b.txt`", "Modify `src/a.txt`")]
+        self.assert_silent("L14", self.lint(edit=earlier))
+        same_group = [*earlier, ("| T1 | B |", "| T1 | A |")]
+        self.assert_fires("L14", self.lint(edit=same_group))
+        twice = [("Create `src/b.txt`", "Create `src/a.txt`")]
+        self.assert_fires("L14", self.lint(edit=twice))
+        (self.root / "src").mkdir()
+        (self.root / "src" / "a.txt").write_text("a\n")
+        proc = self.lint()
+        self.assert_fires("L14", proc)
+        self.assertIn("T1 Create path already exists: src/a.txt", proc.stdout)
+        self.assert_silent("L14", self.lint(spec=LINT_SPEC + BASELINE))
+
+    def test_l15_group_safety(self):
+        overlap = [
+            ("Create `src/b.txt`", "Modify `src/a.txt`"),
+            ("| T1 | B |", "| - | A |"),
+        ]
+        proc = self.lint(edit=overlap)
+        self.assert_fires("L15", proc)
+        self.assertIn("overlapping owns on src/a.txt (T1, T2)", proc.stdout)
+        intra = self.lint(edit=[("| T1 | B |", "| T1 | A |")])
+        self.assert_fires("L15", intra)
+        forward = self.lint(edit=[("| - | A | V1 |", "| T2 | A | V1 |")])
+        self.assert_fires("L15", forward)
+        self.assertIn("T1 (group A) depends on T2", forward.stdout)
+        self.assert_silent("L15", self.lint())
+
+    def test_l16_scope_line_ranges(self):
+        (self.root / "lib.py").write_text("x\n" * 10)
+
+        def scope(cite):
+            return LINT_SPEC.replace("## Scope\n", f"## Scope\nSee `{cite}`.\n")
+
+        for cite in ("lib.py:11", "lib.py:5-11", "lib.py:10-5", "lib.py:0-3"):
+            with self.subTest(cite=cite):
+                self.assert_fires("L16", self.lint(spec=scope(cite)))
+                self.assert_silent("L16", self.lint(spec=scope(cite) + BASELINE))
+        for cite in ("lib.py:10", "lib.py:1-10", "gone.py:99"):
+            with self.subTest(cite=cite):
+                self.assert_silent("L16", self.lint(spec=scope(cite)))
+
+    def test_l17_rich_reference_paths(self):
+        (self.root / "docs" / "ref.md").write_text("x\n")
+
+        def spec(text):
+            return LINT_SPEC.replace("## Todo", f"{text}\n\n## Todo")
+
+        for text in (
+            "Rich reference: `src/gone.py:10-20`",
+            "### Rich references\n- `src/gone.py`",
+        ):
+            with self.subTest(text=text):
+                proc = self.lint(spec=spec(text))
+                self.assert_fires("L17", proc)
+                self.assertIn("does not exist: src/gone.py\n", proc.stdout)
+                self.assert_fires("L17", self.lint(spec=spec(text) + BASELINE))
+        for text in (
+            "Rich references: `docs/ref.md:1`, `src/a.txt`, `c.both`, `none`",
+            "Rich references: `https://x.io/a.md`, `src/<name>.py`, `src/*.py`",
+            "### Rich references\n- `docs/ref.md`\n## Next\n- `src/gone.py`",
+        ):
+            with self.subTest(text=text):
+                self.assert_silent("L17", self.lint(spec=spec(text)))
 
     def test_legacy_plan_gets_no_l12_or_l13(self):
         table = LINT_SPEC[LINT_SPEC.index("## Task Table") : LINT_SPEC.index("## Todo")]

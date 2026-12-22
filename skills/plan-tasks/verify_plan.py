@@ -15,11 +15,14 @@ archive_plan.py. Exit 0 = archived, 1 = open boxes block the archive (listed),
 --lint writes nothing: exit 0 `lint: clean`, 3 = `lint L<n>: ...` lines, 2 = bad input.
 Rules: L1 verify lines and ids V1..Vn; L2 cited V ids exist; L3 each V id has a row;
 L4 "all N <noun>" counts are true; L5 Scope (spec or plan) names every owned path; L6
-verify row is the template; L7 Prerequisites (spec or plan) names overlapping plans; L8 no suite counts, -k or
-unpinned uvx; L9 a check needing a Create path depends on its task; L10 Gate question
-first, others have Default:; L11 spec has Terms:; L12 plan has at most 500 words outside mermaid; L13 plan has Goal,
+verify row is the template; L7 Prerequisites (spec or plan) names overlapping plans that are still open
+(an open automated box, or no box at all); L8 no suite counts, -k or unpinned uvx; L9 a check needing a Create path depends on its task; L10 Gate question
+first, others have Default:; L11 retired (Terms: is optional); L12 plan has at most 500 words outside mermaid; L13 plan has Goal,
 Approach, Steps, Tests, no Task Table or verify block, a Steps line per task and a Tests
-line per check. The Task Table is read from the spec, or from the plan for a legacy plan.
+line per check; L14 Modify/Delete paths exist and Create paths do not (earlier groups count); L15 tasks of
+a group own distinct paths and depend only on earlier groups; L16 Scope line ranges are inside their file;
+L17 Rich reference paths exist or are created by a task. L14 and L16 are skipped once a Baseline exists.
+The Task Table is read from the spec, or from the plan for a legacy plan.
 """
 
 from __future__ import annotations
@@ -46,6 +49,8 @@ STATUS_LINE = re.compile(r"^Status:.*$", re.MULTILINE)
 TABLE_HEADER = re.compile(r"^\|\s*task\s*\|", re.IGNORECASE)
 SPEC_H1 = re.compile(r"^# Spec\b", re.MULTILINE)
 MERMAID = re.compile(r"^```mermaid\n.*?^```", re.MULTILINE | re.DOTALL)
+SCOPE_RANGE = re.compile(r"(?<![:/\w])([\w./-]+\.[A-Za-z0-9]+):(\d+)(?:-(\d+))?")
+RICH_REF = re.compile(r"\brich references?\b", re.IGNORECASE)
 PLAN_SECTIONS = ("Goal", "Approach", "Steps", "Tests")
 TIMEOUT_S = 600
 
@@ -103,7 +108,7 @@ L8_BAD = (
     (r"(?=.*(?:unittest|pytest))(?=.*(?<![\w-])-k(?![\w-]))", "uses a -k filter"),
     (r"^(?!.*(?:@|==)).*uvx", "runs uvx without a pinned version"),
 )
-_Ctx = namedtuple("_Ctx", "plan rel plan_text spec_text rows checks both")
+_Ctx = namedtuple("_Ctx", "root plan rel plan_text spec_text rows checks both")
 
 
 def _lint(root: Path, plan: Path, spec: Path | None) -> int:
@@ -115,8 +120,9 @@ def _lint(root: Path, plan: Path, spec: Path | None) -> int:
         logger.error("error: legacy plan: needs a ```verify block and a Task Table")
         return 2
     rel = tuple(p.relative_to(root).as_posix() for p in (plan, spec) if p)
-    ctx = _Ctx(plan, rel, plan_text, spec_text, rows, _checks(both), both)
-    rules = (_l1, _l2, _l3, _l4, _l5, _l6, _l7, _l8, _l9, _l10, _l11, _l12, _l13)
+    ctx = _Ctx(root, plan, rel, plan_text, spec_text, rows, _checks(both), both)
+    rules = (_l1, _l2, _l3, _l4, _l5, _l6, _l7, _l8, _l9, _l10, _l11, _l12, _l13,
+             _l14, _l15, _l16, _l17)
     problems = [line for rule in rules for line in rule(ctx)]
     for line in problems or ["lint: clean"]:
         logger.info(line)
@@ -248,6 +254,8 @@ def _l7(c: _Ctx) -> list[str]:
         other_spec = other.with_suffix(".spec.md")
         if other_spec.is_file():
             text += "\n" + other_spec.read_text()
+        if _plan_done(text):
+            continue
         block = VERIFY_BLOCK.search(text)
         tokens = re.split(r"""[\s'"`;&|()<>=,]+""", block[1] if block else "")
         shared = sorted(mine & {*tokens, *_owns(text)})
@@ -257,6 +265,15 @@ def _l7(c: _Ctx) -> list[str]:
                 f"lint L7: Prerequisites: omits {other.stem} (shares {shared[0]})"
             )
     return out
+
+
+def _plan_done(text: str) -> bool:
+    """True when every automated Todo box is ticked (all boxes if none cites a V id)."""
+    boxes = [x for x in _prose(text).splitlines() if BOX.match(x)]
+    if not boxes:
+        return False
+    target = [x for x in boxes if _ids(x)] or boxes
+    return not any(OPEN_BOX.match(x) for x in target)
 
 
 def _l8(c: _Ctx) -> list[str]:
@@ -297,8 +314,7 @@ def _l10(c: _Ctx) -> list[str]:
 
 
 def _l11(c: _Ctx) -> list[str]:
-    missing = "\nTerms: " not in "\n" + c.spec_text
-    return ["lint L11: the spec has no `Terms: ` line"] * missing
+    return []  # retired: `Terms:` is optional; kept so L12 and up keep their numbers
 
 
 def _legacy(c: _Ctx) -> bool:
@@ -337,6 +353,103 @@ def _l13(c: _Ctx) -> list[str]:
             if not re.search(rf"^- {i}\b", body, re.MULTILINE)
         ]
     return out
+
+
+def _l14(c: _Ctx) -> list[str]:
+    if _baseline(c.both) is not None:
+        return []
+    out: list[str] = []
+    created_earlier: set[str] = set()
+    for group in dict.fromkeys(r["group"] for r in c.rows[:-1]):
+        group_creates: set[str] = set()
+        for row in (r for r in c.rows[:-1] if r["group"] == group):
+            problems, creates = _l14_row(c.root, row, created_earlier)
+            out += problems
+            group_creates |= creates
+        created_earlier |= group_creates
+    return out
+
+
+def _l14_row(
+    root: Path, row: dict[str, str], created_earlier: set[str]
+) -> tuple[list[str], set[str]]:
+    """Return the row's L14 problems and the paths it validly creates."""
+    out: list[str] = []
+    creates: set[str] = set()
+    for verb, path in _entries(row["owns"]):
+        if "*" in path or "?" in path:
+            continue
+        known = (root / path).exists() or path in created_earlier
+        if verb in ("Modify", "Delete") and not known:
+            out.append(f"lint L14: {row['id']} {verb} path does not exist: {path}")
+        elif verb == "Create" and known:
+            out.append(f"lint L14: {row['id']} Create path already exists: {path}")
+        elif verb == "Create":
+            creates.add(path)
+    return out, creates
+
+
+def _l15(c: _Ctx) -> list[str]:
+    rows = c.rows[:-1]
+    order = {g: i for i, g in enumerate(dict.fromkeys(r["group"] for r in rows))}
+    groups = {r["id"]: r["group"] for r in rows}
+    owner: dict[tuple[str, str], str] = {}
+    out = []
+    for row in rows:
+        for _, path in _entries(row["owns"]):
+            if "*" in path or "?" in path:
+                continue
+            first = owner.setdefault((row["group"], path), row["id"])
+            if first != row["id"]:
+                out.append(
+                    f"lint L15: group {row['group']} has overlapping owns on {path} "
+                    f"({first}, {row['id']})"
+                )
+        out += [
+            f"lint L15: {row['id']} (group {row['group']}) depends on {dep} "
+            f"in same or later group ({groups[dep]})"
+            for dep in re.findall(r"T\d+", row["depends on"])
+            if dep in groups and order[groups[dep]] >= order[row["group"]]
+        ]
+    return out
+
+
+def _l16(c: _Ctx) -> list[str]:
+    if _baseline(c.both) is not None:
+        return []
+    scope = (_section(c.spec_text, "Scope") or "") + "\n" + (_section(c.plan_text, "Scope") or "")
+    out = []
+    for m in SCOPE_RANGE.finditer(scope):
+        path, start, end = m[1], int(m[2]), int(m[3] or m[2])
+        target = c.root / path
+        if not target.is_file():
+            continue
+        n_lines = len(target.read_text(encoding="utf-8", errors="replace").splitlines())
+        if start < 1 or end < start or end > n_lines:
+            out.append(
+                f"lint L16: Scope range {path}:{start}-{end} out of bounds "
+                f"(file has {n_lines} lines)"
+            )
+    return out
+
+
+def _l17(c: _Ctx) -> list[str]:
+    creates = {p for r in c.rows[:-1] for v, p in _entries(r["owns"]) if v == "Create"}
+    lines, in_section = [], False
+    for line in c.both.splitlines():
+        if re.match(r"#{1,6} ", line):
+            in_section = bool(re.match(r"#{2,6} Rich references?\b", line, re.IGNORECASE))
+        if in_section or RICH_REF.search(line):
+            lines.append(line)
+    out = []
+    for token in (t for line in lines for t in re.findall(r"`([^`]+)`", line)):
+        path = re.sub(r":\d+(?:-\d+)?$", "", token)
+        # A path needs both `/` and `.`, so code such as `c.both` is not one.
+        if "/" not in path or "." not in path or re.search(r"[*? <>]|^https?://", path):
+            continue
+        if not (c.root / path).exists() and path not in creates:
+            out.append(f"lint L17: Rich reference path does not exist: {path}")
+    return list(dict.fromkeys(out))
 
 
 def _record_baseline(root: Path, spec: Path) -> int:

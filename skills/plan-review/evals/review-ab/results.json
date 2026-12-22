@@ -1,0 +1,152 @@
+{
+ "date": "2026-12-22",
+ "old_plus_lint": {
+  "caught": 15,
+  "review_tokens": 558994,
+  "review_tokens_from_transcripts": 637334,
+  "wait_seconds": 203,
+  "raw_findings": 84
+ },
+ "new_plus_lint": {
+  "caught": 15,
+  "review_tokens": 234132,
+  "review_tokens_from_transcripts": 309459,
+  "wait_seconds": 236,
+  "raw_findings": 32
+ },
+ "lint_caught": [
+  "A1",
+  "B1",
+  "C1"
+ ],
+ "blockers_missed_only_by_new": [],
+ "hits": {
+  "new": [
+   "A1",
+   "A2",
+   "A3",
+   "A4",
+   "A5",
+   "B1",
+   "B2",
+   "B3",
+   "B4",
+   "B5",
+   "C1",
+   "C2",
+   "C3",
+   "C4",
+   "C5"
+  ],
+  "old_by_lens": {
+   "comprehension": [
+    "A1",
+    "A3",
+    "B1",
+    "B5",
+    "C1",
+    "C3",
+    "C4",
+    "C5"
+   ],
+   "implementation-readiness": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5"
+   ],
+   "zoom-out": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "C1",
+    "C2",
+    "C3",
+    "C4"
+   ]
+  }
+ },
+ "per_run": {
+  "old": {
+   "A": [
+    [
+     44385,
+     25
+    ],
+    [
+     59256,
+     43
+    ],
+    [
+     53589,
+     38
+    ]
+   ],
+   "B": [
+    [
+     55036,
+     39
+    ],
+    [
+     82824,
+     103
+    ],
+    [
+     66876,
+     41
+    ]
+   ],
+   "C": [
+    [
+     53160,
+     42
+    ],
+    [
+     77794,
+     57
+    ],
+    [
+     66074,
+     38
+    ]
+   ]
+  },
+  "new": {
+   "A": [
+    [
+     57161,
+     34
+    ]
+   ],
+   "B": [
+    [
+     79779,
+     112
+    ]
+   ],
+   "C": [
+    [
+     97192,
+     90
+    ]
+   ]
+  }
+ }
+}
