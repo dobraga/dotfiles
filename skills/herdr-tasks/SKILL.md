@@ -59,6 +59,17 @@ Run output: `output_file` of the run in `history` (Markdown per run, under `~/.l
 - Editor canvas: every card shows its step id (`s1`, `s2`…) as a chip; the "Pass:" chips under a message, prompt or command field read `<id> · <name>.<field>` (name: the agent, the saved task, or `command`), so `{{steps.s2.response}}` can be matched to its card.
 - A task with a legacy kind `command`/`prompt`/`set` is read as `workflow`; the panel saves it back after a backup `tasks.json.pre-workflows`.
 
+## Outcome-loop patterns
+
+Frame recurring workflows around durable outcomes (verb-level loops) rather than passive reminders. A compact 4-step pattern using valid primitives (`command` -> `prompt` -> `command`/`prompt` outside judge -> `condition` + `branch` to `alert` (`warn`) or `approval`):
+
+1. `fetch` (`command`): pull raw primary data (git diff, metrics, logs, test output) — never ask a prompt to guess.
+2. `act` (`prompt`, `read-only` or `worktree`): analyze or prepare a candidate change using `{{steps.fetch.stdout}}`.
+3. `judge` (`command` verifier/test or separate read-only `prompt` judge): evaluate against an objective check/rubric using `$HERDR_ACT_RESPONSE` (for `command`) or `{{steps.act.response}}` (for `prompt`).
+4. `gate` (`condition` + `branch`): check `judge` (`exit_code` or `response`); on failure or warning, emit `alert` (`warn`) or stop at `approval` before any external or mutating step.
+
+Note: `condition` sits in its own layer after `judge` (`onFailure: "continue"` if checking `exit_code` on a failing command), followed by `branch` steps (`"on": "yes"` / `"no"`).
+
 ## Schedules
 
 Standard 5-field cron (`{"cron": "..."}`), or a one-time `at` (`{"at": "<ISO time>"}`, runs once). Presets: hourly `0 * * * *`, every morning `0 9 * * *`, weekdays `0 9 * * 1-5`, Mondays `0 9 * * 1`, Fridays `0 17 * * 5`. Always validate with `herdr-tasks next "<cron>" --count 3` and show the user the times. The daemon picks up store changes on its next 30 s tick. `catchUpMinutes` runs a missed schedule if the machine is back within that window (omit = default, skip if missed).

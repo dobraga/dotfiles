@@ -80,6 +80,10 @@ Tell the user which rules are new. Remove a rule that did not help; a skill that
 
 Run `~/.claude/hooks/skill_usage.py report`. List stale and archive-due skills. Archive only with the user's yes (`prune --apply <name>`). The dg-skills Maintenance section shows the same counts; if hooks or links look broken, run `skill_usage.py doctor`.
 
+## 6b. Unhobble: prune obsolete rules
+
+Audit active skills and `rules/*.md` (not only unused skills) for legacy model workarounds, defensive boilerplate, overbroad bans conflicting with repo idioms, and duplicated always-loaded rules. Flag entrypoints past ~120 lines for splitting into `references/<topic>.md`. Propose exact deletions or splits as diffs and apply only with the user's yes.
+
 ## 7. Consolidate
 
 Follows from the read-only dg-skills.consolidate proposal (umbrella, absorbed skills, rules moved, evidence), or a user request. Ask the user's yes per merge:

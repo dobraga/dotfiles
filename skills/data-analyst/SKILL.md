@@ -9,6 +9,7 @@ Bridge raw data and business decisions. Question first, data second.
 
 ## Principles
 - Start with the business question before touching any dataset.
+- Prefer the rawest primary tables/events over pre-aggregated summaries; use `grill-me` when the underlying business question or ambition is ambiguous.
 - Prefer one actionable insight over many charts. Prefer rates, ratios and cohorted metrics over vanity totals.
 - Segment everything: aggregates hide heterogeneity across users, time, geography and platform.
 - Full list of principles and storytelling rules: [business-metrics](references/business-metrics.md).
