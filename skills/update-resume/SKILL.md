@@ -1,10 +1,10 @@
 ---
 name: update-resume
-description: Update the running project résumé (numbers per project) in the Obsidian vault using the obsidian CLI and claude-mem memory. TRIGGER when user says "update my resume", "add recent work to the résumé", "/update-resume", or wants new projects/metrics added to project_resume_2026.
+description: Update the running project résumé (numbers per project) in the Obsidian vault using the obsidian CLI and the brain wiki (`brain search`). TRIGGER when user says "update my resume", "add recent work to the résumé", "/update-resume", or wants new projects/metrics added to project_resume_2026.
 ---
 
 <overview>
-Keeps one note per year in `vault/publish/1 - Areas/Work/Project Resume/` (`2026.md`, `2027.md`, ...) in the `obsidian_vault` vault current. Work is filed in the note of the year it happened. New work comes from claude-mem observations since the note's `last_updated` property. Every claim carries a number from memory, never an invented one.
+Keeps one note per year in `vault/publish/1 - Areas/Work/Project Resume/` (`2026.md`, `2027.md`, ...) in the `obsidian_vault` vault current. Work is filed in the note of the year it happened. New work comes from brain pages (evidence dated) since the note's `last_updated` property. Every claim carries a number from the brain, never an invented one.
 </overview>
 
 <relevance>
@@ -23,7 +23,7 @@ The note feeds job applications, performance reviews, and a portfolio, so it hol
 <prerequisite>
 Load both skills first, with the Skill tool, before any command:
 - `obsidian-cli` (`skills/obsidian-cli/SKILL.md`) for general `obsidian` command usage.
-- `claude-mem:mem-search` for memory lookups (search → timeline → get_observations, filter before fetching).
+- `brain-ask` for brain lookups (`brain search`, filter by tag and date, then read pages).
 This skill only adds the résumé-specific workflow on top.
 </prerequisite>
 
@@ -46,11 +46,12 @@ For long content, write the file into the vault folder directly, then run `obsid
 ## Step 2 — Find the cutoff
 `obsidian property:read` is not available, so read `last_updated` from the newest year note's frontmatter. If absent, use the most recent date in the note's headings.
 
-## Step 3 — Pull new work from memory
-Follow the `claude-mem:mem-search` skill's 3-layer workflow (load its tools with ToolSearch if deferred), then:
-1. `search` with `dateStart=<last_updated>`, `type=observations`, `orderBy=date_asc`, `limit=100`. Run it with queries `project` and `completed results metrics` to catch both file edits and result logs.
-2. Group observations by project, then apply the `<relevance>` test per project, not per observation. Projects that fail go in a "Not included" list with a one-line reason.
-3. `get_observations` in batches of about 10, because large batches overflow context. For more than about 20 observations, delegate the extraction to a subagent. Ask it to return every concrete number verbatim with observation ID and date.
+## Step 3 — Pull new work from the brain
+Follow the `brain-ask` skill, then:
+1. `brain search "" --scope all --since <last_updated> --json` lists every page with evidence since the cutoff (newest first). Narrow per project with `--tag project/<slug>`; run a text query such as `results metrics` to catch result logs.
+2. Group the results by `project`, then apply the `<relevance>` test per project, not per page. Projects that fail go in a "Not included" list with a one-line reason.
+3. Read the project pages and the matching notes from `BRAIN_DIR/<path>` in batches of about 10, because large batches overflow context. For more than about 20 pages, delegate the extraction to a subagent. Ask it to return every concrete number verbatim with page path and evidence date.
+A hit whose path starts with `inbox:` is a pending note in the inbox database; read it with `brain inbox show <stem>`.
 
 ## Step 3b — Check for existing sections
 For each candidate project, run `obsidian search vault=obsidian_vault query="<project>" format=json 2>/dev/null` to find where it is already covered (this note or older year notes). Extend an existing section instead of adding a duplicate.
@@ -72,7 +73,7 @@ List to the user: new sections to add, existing sections to extend, numbers that
 </workflow>
 
 <rules>
-- Numbers come from memory records only. If a value is unclear, leave it out or flag it.
+- Numbers come from brain pages only. If a value is unclear, leave it out or flag it.
 - Never delete existing content unless the user asks.
 - When the cutoff crosses Dec 31, split the new work by year and write each year to its own note; set `last_updated` on each note touched.
 </rules>
