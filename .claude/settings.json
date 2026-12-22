@@ -212,7 +212,8 @@
   "enabledPlugins": {
     "claude-mem@thedotmack": true,
     "code-review@claude-plugins-official": false,
-    "prism@prism": false
+    "prism@prism": false,
+    "brain@brain-local": true
   },
   "extraKnownMarketplaces": {
     "thedotmack": {
@@ -225,6 +226,12 @@
       "source": {
         "source": "github",
         "repo": "fbarscevicius/prism"
+      }
+    },
+    "brain-local": {
+      "source": {
+        "source": "directory",
+        "path": "/home/dobraga/src/brain/plugins"
       }
     }
   },
