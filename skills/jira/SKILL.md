@@ -9,25 +9,36 @@ Use only `acli jira ...`. Do not call the Jira REST API with `curl` or scripts. 
 
 ## Setup check
 
-Chain the check and the command in one Bash call, so a failed check stops the run: `skills/jira/doctor.sh && acli jira workitem view KEY-123`. Do this for every acli call below, read or write (a write still needs the user's OK first). If the check reports acli missing, tell the user to run `! skills/jira/install.sh` (Linux, macOS, Windows Git Bash; installs to `~/.local/bin`). If it reports not authenticated, tell the user to run `! acli jira auth login` (OAuth in the browser) themselves. Never ask for or print tokens.
+Chain the check and the command in one Bash call, so a failed check stops the run: `skills/jira/doctor.sh && acli jira workitem view KEY-123`. Do this for every acli call below, read or write (a write still needs the user's OK first). If the check reports acli missing, tell the user to run `! skills/jira/install.sh` (Linux, macOS, Windows Git Bash; installs to `~/.local/bin`). If it reports no answer (locked keyring), ask the user to unlock their login keyring; do not retry until they have. If it reports not authenticated, tell the user to run `! acli jira auth login` (OAuth in the browser) themselves. Never ask for or print tokens.
 
 ## Read commands (run freely)
 
 ```sh
-acli jira workitem view KEY-123                          # default fields
-acli jira workitem view KEY-123 --fields '*all' --json   # everything (comments, links, custom fields)
-acli jira workitem search --jql 'project = TEAM AND assignee = currentUser() AND statusCategory != Done'
-acli jira workitem search --jql '...' --fields key,summary,status --limit 50 [--json|--csv|--count|--paginate]
-acli jira workitem comment list --key KEY-123 [--limit 10 --order -created]
-acli jira workitem link list --key KEY-123
-acli jira project list | acli jira project view --key TEAM
-acli jira board search --project TEAM --type scrum
-acli jira board list-sprints --id <board_id>   # flags unverified: acli 1.3.40 prints root help for this command; try --id, then --board
-acli jira sprint view --id <sprint_id>          # same caveat
-acli jira sprint list-workitems --sprint <id> --board <id> [--jql '...']
+acli jira workitem view KEY-123                          # default fields, plain text
+acli jira workitem view KEY-123 --fields '*all' --json  # custom fields; large, plain text omits most of them
+acli jira workitem search --jql 'project = TEAM AND assignee = currentUser() AND statusCategory != Done' --csv
+acli jira workitem search --jql '...' --fields key,summary,status --limit 50 --csv [--count|--paginate]
+acli jira workitem comment list --key KEY-123 --json [--limit 10 --order -created]
+acli jira workitem link list --key KEY-123 --json
+acli jira project list --limit 50 --json | jq -r '.[]|[.key,.name]|@csv'
+acli jira project view --key TEAM
+acli jira board search --project TEAM --type scrum --csv
+acli jira board list-sprints --id <board_id> --csv
+acli jira sprint view --id <sprint_id>
+acli jira sprint list-workitems --sprint <id> --board <board_id> --csv [--limit 50 --jql '...']
 ```
 
-Prefer `--json` when you need to parse output, and `--fields` to keep it small. `search` without `--limit`/`--paginate` returns one page only. Use `acli jira <group> <cmd> --help` for flags not listed here.
+Output format, picked by size (never print a box-drawing table if another format exists):
+
+| Command | Use |
+|---|---|
+| `workitem search`, `board search`, `board list-sprints`, `sprint list-workitems` | `--csv` |
+| `workitem view`, `project view` | default, plain `Field: value` lines; `--json` is 6-50x larger, use it only for custom fields or raw values |
+| `comment list`, `link list` | `--json` (small; the default table is padded) |
+| `project list` | `--json` piped to `jq` |
+| `sprint view` | `--json` (no `--csv`; the default is a table) |
+
+Use `--count` to count. Keep output small with `--fields`. `search` without `--limit`/`--paginate` returns one page only. Use `acli jira <group> <cmd> --help` for flags not listed here.
 
 ## Write commands (always confirm first)
 
